@@ -32,7 +32,7 @@ RUN arduino-cli config init \
     && arduino-cli core install esp32:esp32@3.3.13
 
 # Libraries required by MDP UNO & ESP32-S3 firmware
-RUN arduino-cli lib install "Servo" "Adafruit NeoPixel" "ESP32Servo"
+RUN arduino-cli lib install "Servo" "LiquidCrystal" "Adafruit NeoPixel" "ESP32Servo" "DHT sensor library" "Adafruit Unified Sensor"
 
 WORKDIR /workspace/hardware
 CMD ["bash"]

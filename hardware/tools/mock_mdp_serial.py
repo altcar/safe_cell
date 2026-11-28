@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local mock MDP serial client for testing cell_uno over USB serial."""
+"""Local mock MDP serial client for testing press_cell (Arduino UNO) over USB serial."""
 
 import argparse
 import sys
@@ -36,55 +36,86 @@ def send_and_expect(
 
 
 def run_smoke_test(ser: serial.Serial) -> None:
-    """Verify boot ID, command ACKs, and distance telemetry on cell_uno."""
+    """Verify boot ID, press_cell command ACKs, and distance/guard telemetry."""
     print("[1/3] Waiting 2.0s for UNO bootloader reset...")
     time.sleep(2.0)
 
-    # Drain any startup DEVICE_ID / initial telemetry already buffered.
     while ser.in_waiting:
         line = ser.readline().decode("utf-8", errors="replace").strip()
         if line:
             print(f"  <- (boot) {line}")
 
-    print("[2/3] Running MDP serial protocol smoke test...")
+    print("[2/3] Running press_cell MDP serial protocol smoke test...")
     tests = [
-        ("get_device_id", "DEVICE_ID:"),
-        ("led_on", "ACK: led_on"),
-        ("servo_set:90", "ACK: servo_set:90"),
-        ("buzzer_beep:200", "ACK: buzzer_beep:200"),
+        ("get_device_id", "DEVICE_ID:press_cell"),
+        ("run_led_on", "ACK: run_led_on"),
+        ("alarm_beep:200", "ACK: alarm_beep:200"),
+        ("press_set:90", "ACK: press_set:90"),
+        ("lcd_status:2", "ACK: lcd_status:2"),
         ("distance_cm", "ACK: distance_cm"),
-        ("led_off", "ACK: led_off"),
+        ("guard_closed", "ACK: guard_closed"),
+        ("press_stop", "ACK: press_stop"),
     ]
     for cmd, expected in tests:
         send_and_expect(ser, cmd, expected)
         time.sleep(0.2)
 
-    print("[3/3] Waiting for periodic telemetry:distance_cm:...")
+    print("[3/3] Waiting for periodic telemetry:distance_cm: and telemetry:guard_closed:...")
     read_until_match(ser, "telemetry:distance_cm:", timeout=3.0)
-    print("PASS: UNO serial protocol and telemetry verified.")
+    read_until_match(ser, "telemetry:guard_closed:", timeout=3.0)
+    print("PASS: press_cell UNO serial protocol and telemetry verified.")
 
 
-def run_interactive(ser: serial.Serial) -> None:
-    """Send commands manually while printing live telemetry and button events."""
+def run_interactive(ser: serial.Serial, show_telemetry: bool = False) -> None:
+    """Send commands manually while printing ACKs, events, and optional live telemetry."""
     stop_event = threading.Event()
+    telemetry_enabled = threading.Event()
+    if show_telemetry:
+        telemetry_enabled.set()
+    state_lock = threading.Lock()
+    show_once_until = 0.0
 
     def reader() -> None:
         while not stop_event.is_set():
             raw = ser.readline()
-            if raw:
-                line = raw.decode("utf-8", errors="replace").strip()
-                if line:
-                    print(f"\n<- {line}")
+            if not raw:
+                continue
+            line = raw.decode("utf-8", errors="replace").strip()
+            if not line:
+                continue
+            if line.startswith("telemetry:"):
+                with state_lock:
+                    allow_once = time.monotonic() < show_once_until
+                if not telemetry_enabled.is_set() and not allow_once:
+                    continue
+            print(f"\r\x1b[K<- {line}\n> ", end="", flush=True)
 
     thread = threading.Thread(target=reader, daemon=True)
     thread.start()
-    print("Interactive mode (type commands like 'led_on' or 'quit' to exit):")
+    print(
+        "Interactive mode ready. Periodic 1s telemetry is hidden so typing stays clean.\n"
+        "Commands: run_led_on | run_led_off | press_set:90 | press_stop | "
+        "alarm_beep:200 | distance_cm | guard_closed | lcd_status:2\n"
+        "Shortcuts: t = toggle live 1s telemetry "
+        f"(currently {'ON' if show_telemetry else 'OFF'}), quit = exit"
+    )
     try:
         while True:
             cmd = input("> ").strip()
             if cmd in {"quit", "exit"}:
                 break
+            if cmd in {"t", "telemetry"}:
+                if telemetry_enabled.is_set():
+                    telemetry_enabled.clear()
+                    print("Live 1s telemetry display: OFF")
+                else:
+                    telemetry_enabled.set()
+                    print("Live 1s telemetry display: ON")
+                continue
             if cmd:
+                if cmd in {"distance_cm", "guard_closed"}:
+                    with state_lock:
+                        show_once_until = time.monotonic() + 1.5
                 ser.write((cmd + "\n").encode("utf-8"))
                 ser.flush()
     except (EOFError, KeyboardInterrupt):
@@ -95,11 +126,16 @@ def run_interactive(ser: serial.Serial) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Mock MDP USB serial test for cell_uno")
+    parser = argparse.ArgumentParser(description="Mock MDP USB serial test for press_cell")
     parser.add_argument("--port", default="/dev/ttyACM0", help="Serial device path")
     parser.add_argument("--baud", type=int, default=38400, help="Baud rate (default: 38400)")
     parser.add_argument(
         "--interactive", action="store_true", help="Enter interactive shell after smoke test"
+    )
+    parser.add_argument(
+        "--show-telemetry",
+        action="store_true",
+        help="Show periodic 1s telemetry in interactive mode by default",
     )
     args = parser.parse_args()
 
@@ -107,7 +143,7 @@ def main() -> int:
         with serial.Serial(args.port, args.baud, timeout=0.5) as ser:
             run_smoke_test(ser)
             if args.interactive:
-                run_interactive(ser)
+                run_interactive(ser, show_telemetry=args.show_telemetry)
     except serial.SerialException as exc:
         print(f"ERROR: Could not open serial port {args.port}: {exc}", file=sys.stderr)
         return 1
