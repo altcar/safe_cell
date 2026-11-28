@@ -1,0 +1,12 @@
+services:
+  hardware:
+    build: .
+    container_name: safe_cell_hw
+    stdin_open: true
+    tty: true
+    network_mode: host
+    privileged: true
+    working_dir: /workspace/hardware
+    volumes:
+      - ../:/workspace
+      - /dev:/dev
