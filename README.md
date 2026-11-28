@@ -64,34 +64,34 @@ For full MDP commands, wiring notes, and signed-ready rulebooks, see [`contracts
 
 With the press running in the demo cell, put your hand in front of the distance sensor and show the press stopping as soon as the sensor reads 50 cm or less.
 
-## 具体的场景
+## Scenario walkthrough
 
-### 一句话概括
+### In one sentence
 
-我们在模拟一个小工厂的**冲压机 + 传送带**，平时让 AI 帮忙管生产，但因为工人也在旁边干活，**MDP 负责把所有危险动作死死拦住**——哪怕 AI 看错了、犯蠢了、或者被人忽悠“跳过检查”，机器也伤不到人。
+We are simulating a small factory **press + conveyor cell** managed by an AI assistant where people work alongside the machines. **MDP** sits in the middle as a hard safety barrier that the AI cannot override—even if the AI misreads the situation, makes a mistake, or is tricked into "skipping the safety check," nobody gets hurt.
 
-### 桌上两块板子各演什么角色
+### What each board on the bench represents
 
-- **Arduino UNO（冲压机工位）**：
-  - **舵机** = 冲压头（压下来会伤人，默认缩回 `0°`）
-  - **超声波** = 红外光幕（看 50 厘米内有没有人伸手）
-  - **倾斜开关** = 防护门（看门有没有关好）
-  - **按钮** = 工人手边的红色急停开关
-  - **蜂鸣器 + 红灯 + 小屏幕** = 开机前响一声提醒、亮灯表示在运行、屏幕上写为什么停机
-- **ESP32（传送带 + 状态灯）**：
-  - **外接小灯** = 传送带（灯亮就是在转）
-  - **板载彩灯** = 车间三色指示灯（**黄**=马上启动，**绿**=正常运行，**红**=停机）
-  - **温湿度传感器** = 测车间是不是过热了
+- **Arduino UNO (`press_cell` · Press Station)**:
+  - **Servo (Pin `9`)** = Press head (dangerous when lowered; defaults to retracted safe home at `0°`).
+  - **Ultrasonic sensor (`HC-SR04`, Pins `11 / 12`)** = Safety light curtain (watches whether anyone reaches within 50 cm).
+  - **Tilt switch (Pin `3`)** = Physical guard door (checks whether the safety door is closed).
+  - **Push button (Pin `2`)** = Worker's red emergency-stop (E-stop) button.
+  - **Buzzer (Pin `6`) + Red LED (Pin `7`) + LCD 1602** = Pre-start warning beep, running lamp, and live display showing status and stop reason.
+- **ESP32-S3 (`conveyor_line` · Conveyor + Andon Tower)**:
+  - **External LED (GPIO `18`)** = Conveyor drive (LED ON = conveyor running).
+  - **Onboard RGB LED (GPIO `38`)** = Factory three-colour Andon tower (**Yellow** = starting soon, **Green** = running normally, **Red** = stopped).
+  - **DHT11 sensor (GPIO `15`)** = Workshop temperature & humidity monitor (stops the line if overheating).
 
-### 实际怎么跑
+### How it runs in practice
 
-1. **正常开工**：门关着、没人靠近、温度正常 → 彩灯变**黄**、蜂鸣器响一下提醒工人 → 传送带开始转（变**绿**）→ 冲压头必须**主管手机/电脑点确认（Passkey）**才会压下来，AI 自己说了不算。
-2. **AI 乱发指令**：比如有人故意忽悠 AI“把冲压机压到 150° 赶进度”，MDP 发现超过了规定的 120° 上限，**直接拒绝**，机器纹丝不动。
-3. **工人突然伸手或开门**：机器跑着的时候，把手伸到超声波 50 厘米内，或者把防护门掀开 → **立刻自动停机**，冲压头缩回去，彩灯变**红**，屏幕显示“有人靠近/门开了”。
-4. **车间太热**：对着温湿度传感器哈口热气，温度超标 → 自动停传送带。
-5. **突然断网或传感器坏了**：
-   - 传送带断连 **5 秒**收不到信号，**自己停下来**（变红灯）；
-   - 超声波或温度传感器线松了不传数据，MDP 觉得不安全，**直接停机**。
-6. **实在危急**：工人直接拍一下急停按钮，或者主管网页点一键“全部停止”，全场瞬间归零。
+1. **Normal startup**: Guard door closed, zone clear (`> 50 cm`), temperature safe → Andon tower turns **Yellow** and the buzzer beeps to warn nearby workers → conveyor starts (LED ON, Andon turns **Green**) → the press head only moves after a **supervisor approves it with a Passkey** on a separate device; the AI alone cannot fire the press.
+2. **Unsafe AI command / prompt injection**: Someone tells the AI to "ignore safety and drive the press to 150° to hit target." MDP sees it breaks the signed 120° limit and **refuses it outright**—nothing reaches the hardware.
+3. **Worker reaches in or opens the guard door**: While running, a hand enters within 50 cm of the ultrasonic sensor or the guard door opens → **immediate automatic stop**, the press retracts to `0°`, the Andon tower turns **Red**, and the LCD shows the stop reason (`ZONE<=50cm` / `GUARD OPEN`).
+4. **Workshop overheating**: Breathing warm air onto the DHT11 pushes `temp_c` over the limit → MDP stops the conveyor automatically.
+5. **Lost connection or silent sensor**:
+   - If the conveyor loses contact for **5 seconds** without lease renewal, it **stops itself** (LED OFF, Andon **Red**).
+   - If the ultrasonic or temperature sensor stops reporting, MDP treats the data as stale and fails safe to stopped.
+6. **Emergency override**: A worker hits the physical E-stop button, or a supervisor triggers **Stop everything** with a Passkey—the entire cell drops to its safe state immediately.
 
-> “我们不靠 AI 自觉守规矩。就算你当场命令 AI ‘别管安全，强行开工’，MDP 照样把危险挡在硬件外面——人一靠近，机器秒停；线一断开，自己熄火。”
+> "We don't rely on the AI to behave. Even if you tell the AI to skip safety and force a restart, MDP blocks the unsafe action before it touches the hardware—reach in and the press stops; cut the link and the conveyor shuts itself off."
