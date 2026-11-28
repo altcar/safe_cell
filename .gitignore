@@ -3,3 +3,7 @@
 .env.*
 software/secrets/
 *.token
+.venv/
+__pycache__/
+*.pyc
+

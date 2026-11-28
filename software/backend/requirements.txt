@@ -1,0 +1,9 @@
+# Python 3.11+ required (service.py uses BaseExceptionGroup)
+fastapi>=0.110
+uvicorn>=0.29
+httpx>=0.27
+python-dotenv>=1.0
+pydantic>=2.6
+mcp>=2.0         # 2.x API: server_info, is_error, httpx2, MCPServer
+ollama>=0.4       # Qwen version (service.py)
+anthropic>=0.40   # Claude version (service_claude.py)
