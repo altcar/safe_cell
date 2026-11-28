@@ -1,5 +1,7 @@
 # Model-to-Device Protocol (MDP): Fault-Tolerant Factory Safety Relay
 
+> **Status: superseded (design reference only).** The team uses the organizer-provided MDP on the station Pi, which we cannot modify. We reach it through its MCP server and desk-signed rulebooks (see `README.md` and `contracts/README.md`). The self-built MQTT relay below is not being implemented. Its ideas still apply: cached-rulebook resilience, audit log, AI-outage handling.
+
 ## 1. Overview & Hackathon Goal
 
 The **Model-to-Device Protocol (MDP)** is a resilient, fault-tolerant industrial safety relay built on a Raspberry Pi. While modern smart-home ecosystems (like Apple HomePod/HomeKit and Google Home Hub) translate high-level intelligence into device commands, industrial machinery cannot afford downtime or unsafe states when an AI service drops offline.
