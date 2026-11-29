@@ -238,7 +238,7 @@ async def discover_devices(session):
 # Verified multi-device telemetry
 # ============================================================
 
-async def read_sample(session, device_id, name):
+async def read_sample(session, device_id, name, *, validate_payload=None):
 
     sample = empty_sample(
         device_id,
@@ -326,6 +326,10 @@ async def read_sample(session, device_id, name):
 
             return sample
 
+        if validate_payload is not None and not validate_payload(data, device_id, name):
+            sample["error"] = "Telemetry parser rejected the sensor payload."
+            return sample
+
         sample["valid"] = True
 
         return sample
@@ -377,6 +381,8 @@ def sample_view(sample):
 # ============================================================
 
 class FactoryMonitor(base.LiveSafetyMonitor):
+
+    validate_telemetry_payload = None
 
     def __init__(self):
 
@@ -519,7 +525,8 @@ class FactoryMonitor(base.LiveSafetyMonitor):
                             samples[key] = await read_sample(
                                 session,
                                 device_id,
-                                name
+                                name,
+                                validate_payload=self.validate_telemetry_payload
                             )
 
         except TimeoutError:

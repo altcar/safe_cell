@@ -31,6 +31,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 from rich.markdown import Markdown
+from ai_backend import rulebook_bridge
 
 from ai_backend import v33 as factory
 
@@ -2662,6 +2663,19 @@ async def terminal():
             if not message:
 
                 continue
+            
+            handled, rulebook_report = await rulebook_bridge.handle(
+            message,
+            monitor,
+            core.execute_verified,
+            console
+         )
+
+            if handled:
+                if rulebook_report is not None:
+                    last_report = rulebook_report
+
+                continue
 
             command = assistant.normalize(
                 message
@@ -3054,6 +3068,13 @@ async def terminal():
                 style="dim"
             )
         )
+        
+rulebook_bridge.install_api(
+    app=app,
+    monitor=monitor,
+    execute_verified=core.execute_verified,
+    verify_api_key=legacy.verify_api_key
+)
 
 
 # ============================================================
