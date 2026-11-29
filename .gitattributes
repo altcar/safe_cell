@@ -1,0 +1,12 @@
+# Files that run inside Linux containers must keep LF line endings, even when checked out on Windows.
+* text=auto
+*.sh        text eol=lf
+*.py        text eol=lf
+*.ino       text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.json      text eol=lf
+*.csv       text eol=lf
+Dockerfile  text eol=lf
+Makefile    text eol=lf
+*.lock      text eol=lf

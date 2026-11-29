@@ -1,0 +1,11 @@
+# Adds NVIDIA GPU access to the Ollama container (needs the NVIDIA Container Toolkit on a Linux host).
+#   docker compose -f docker-compose.yml -f docker-compose.ollama.yml -f docker-compose.gpu.yml --profile qwen up -d
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

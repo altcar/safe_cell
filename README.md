@@ -64,6 +64,10 @@ For full MDP commands, wiring notes, and signed-ready rulebooks, see [`contracts
 
 With the press running in the demo cell, put your hand in front of the distance sensor and show the press stopping as soon as the sensor reads 50 cm or less.
 
+## Running the software
+
+The guard, master audit, web console and the Qwen chat run in Docker. To start them on any computer, follow **[`software/README.md`, section 0](software/README.md)** (`python3 scripts/setup.py init`, then `make up-qwen`).
+
 ## Scenario walkthrough
 
 ### In one sentence

@@ -37,7 +37,7 @@ services:
       COLLECTOR_URL: http://collector:9200
       COLLECTOR_TOKEN_FILE: /run/secrets/ingest_guard
       SPOOL_PATH: /audit/spool.jsonl          # events wait here if the collector is down, then replay
-      GUARD_ALLOWED_HOSTS: "127.0.0.1:9010,localhost:9010"   # host-side access to the published port
+      GUARD_ALLOWED_HOSTS: "127.0.0.1:${GUARD_HOST_PORT:-9010},localhost:${GUARD_HOST_PORT:-9010}"   # host-side access to the published port
       RULEBOOK_BASELINE_DIR: /app/contracts
       RULEBOOK_TEAM: ${RULEBOOK_TEAM:-Team 102}
       RULEBOOK_SUBMIT_MODE: ${RULEBOOK_SUBMIT_MODE:-review}
@@ -45,7 +45,7 @@ services:
     secrets: [mdp_token, guard_clients, guard_approvers, ingest_guard]
     volumes: ["guard_audit:/audit"]
     networks: [ai_net, audit_net, egress]
-    ports: ["127.0.0.1:9010:9000"]        # host 9010 -> guard 9000 (human approver + MCP); token protected
+    ports: ["127.0.0.1:${GUARD_HOST_PORT:-9010}:9000"]        # guard 9000 (human approver + MCP); token protected
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:9000/healthz',timeout=3)"]
       interval: 15s
@@ -65,7 +65,7 @@ services:
     secrets: [collector_ingest, collector_viewer]
     volumes: ["master_audit:/data"]
     networks: [audit_net, egress]
-    ports: ["127.0.0.1:9200:9200"]        # read API; viewer token required
+    ports: ["127.0.0.1:${COLLECTOR_HOST_PORT:-9200}:9200"]        # read API; viewer token required
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:9200/healthz',timeout=3)"]
       interval: 15s
@@ -93,7 +93,7 @@ services:
     secrets: [viewer_token, client_console, ingest_console, api_key_qwen, api_key_claude]
     volumes: ["console_spool:/spool"]
     networks: [audit_net, ai_net, view_net]   # collector, guard, and host access (no outbound NAT)
-    ports: ["127.0.0.1:9300:9300"]        # open http://127.0.0.1:9300 ; password = secrets/viewer_token
+    ports: ["127.0.0.1:${CONSOLE_HOST_PORT:-9300}:9300"]        # open http://127.0.0.1:9300 ; user admin, password = secrets/viewer_token
     depends_on: { collector: { condition: service_healthy }, guard: { condition: service_healthy } }
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:9300/healthz',timeout=3)"]
@@ -113,7 +113,7 @@ services:
       ANTHROPIC_API_KEY_FILE: /run/secrets/anthropic_key
     secrets: [client_backend_claude, api_key_claude, anthropic_key]
     networks: [ai_net, audit_net, egress]
-    ports: ["127.0.0.1:8000:8000"]
+    ports: ["127.0.0.1:${CLAUDE_HOST_PORT:-8000}:8000"]
     depends_on: { guard: { condition: service_healthy } }
     healthcheck:
       test: ["CMD", "python", "-c", "import socket;socket.create_connection(('127.0.0.1',8000),3)"]
@@ -134,7 +134,7 @@ services:
     extra_hosts: ["host.docker.internal:host-gateway"]
     secrets: [client_backend_qwen, api_key_qwen]
     networks: [ai_net, audit_net, egress]
-    ports: ["127.0.0.1:8001:8000"]
+    ports: ["127.0.0.1:${QWEN_HOST_PORT:-8001}:8000"]
     depends_on: { guard: { condition: service_healthy } }
     healthcheck:
       test: ["CMD", "python", "-c", "import socket;socket.create_connection(('127.0.0.1',8000),3)"]
@@ -175,6 +175,7 @@ volumes:
   guard_audit: {}
   master_audit: {}
   console_spool: {}
+  ollama_models: {}
 
 secrets:
   mdp_token:             { file: ./secrets/mdp_token }

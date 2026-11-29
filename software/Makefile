@@ -1,23 +1,37 @@
-PY ?= backend/.venv/bin/python
+PY ?= $(if $(wildcard backend/.venv/bin/python),backend/.venv/bin/python,python3)   # dev tools use the venv if there is one
 C  := docker compose
+PYTHON ?= python3
+BUILD := $(C) build guard   # all services share ONE image: build it once, never five in parallel
 
-.PHONY: secrets build up up-all up-claude up-qwen down ps logs test rotate hw-build hw-shell check
+.PHONY: setup doctor secrets build up up-all up-claude up-qwen up-qwen-ollama pull-model down ps logs test rotate hw-build hw-shell check
 
 secrets:            ## create any missing keys (never overwrites)
-	$(PY) scripts/make_secrets.py
+	$(PYTHON) scripts/make_secrets.py
 rotate:             ## replace every generated key, then restart
-	$(PY) scripts/make_secrets.py --rotate
+	$(PYTHON) scripts/make_secrets.py --rotate
 build:
 	$(C) build
+setup:              ## first run on a new machine: keys, .env, MDP token (asks for it, hidden)
+	$(PYTHON) scripts/setup.py init
+doctor:             ## check this machine: Docker, keys, token, ports, station, Ollama, services
+	$(PYTHON) scripts/setup.py doctor
 up: secrets         ## guard + collector
-	$(C) up -d --build guard collector
+	$(BUILD)
+	$(C) up -d guard collector
 up-all: secrets     ## guard + collector + console (http://127.0.0.1:9300)
-	$(C) build guard
+	$(BUILD)
 	$(C) up -d guard collector audit-viewer
-up-claude: secrets  ## + Claude backend (needs secrets/anthropic_key)
-	$(C) --profile claude up -d --build
-up-qwen: secrets    ## + Qwen backend (needs Ollama on the host)
-	$(C) --profile qwen up -d --build
+up-claude: secrets  ## everything + Claude backend (needs secrets/anthropic_key)
+	$(BUILD)
+	$(C) --profile claude up -d
+up-qwen: secrets    ## everything + Qwen backend (Ollama running on this machine or at OLLAMA_URL)
+	$(BUILD)
+	$(C) --profile qwen up -d
+up-qwen-ollama: secrets  ## everything + Qwen backend + Ollama in Docker (Linux/NVIDIA: add -f docker-compose.gpu.yml)
+	$(BUILD)
+	$(C) -f docker-compose.yml -f docker-compose.ollama.yml --profile qwen up -d
+pull-model:         ## download the model into the Ollama container (OLLAMA_MODEL from .env, default qwen3.5:35b)
+	$(C) -f docker-compose.yml -f docker-compose.ollama.yml exec ollama ollama pull $${OLLAMA_MODEL:-qwen3.5:35b}
 down:
 	$(C) --profile claude --profile qwen down
 ps:

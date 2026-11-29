@@ -23,6 +23,7 @@ COPY software/audit_viewer            software/audit_viewer
 COPY software/backend/*.py            software/backend/
 COPY software/rules                   software/rules
 COPY software/docker-entrypoint.sh    /usr/local/bin/docker-entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh && chmod 0755 /usr/local/bin/docker-entrypoint.sh
 USER 10001:10001
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["python", "/app/software/guard/server.py"]

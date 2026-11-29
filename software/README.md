@@ -10,6 +10,40 @@ Claude Code / any MCP client ──► mcp_server ──┘      rulebooks ─�
 
 ---
 
+## 0. Quick start on another computer (with Qwen)
+
+For a machine that will run the whole stack and host the Qwen model (for example the showcase machine).
+
+**You need:** Docker (Docker Desktop, or Docker Engine, or Colima), **Tailscale joined to the team network** (the containers reach the MDP station through the computer's own network), Python 3.8+ (only for the setup script), a **fresh MDP token from the desk**, and Ollama with a Qwen model. `make` is optional: every command has a plain `docker compose` form.
+
+```bash
+git clone <the repository> && cd safe_cell/software
+
+python3 scripts/setup.py init       # makes a private key for every container, creates .env, asks for the MDP token (hidden)
+ollama pull qwen3.5:35b             # the default model; a smaller one works: set OLLAMA_MODEL in .env (see below)
+python3 scripts/setup.py doctor     # checks Docker, keys, token, ports, the station, Ollama and the services
+
+make up-qwen                        # or: docker compose build guard && docker compose --profile qwen up -d
+```
+
+Then open **http://127.0.0.1:9300**: user `admin`, password = the contents of `secrets/viewer_token` (`cat secrets/viewer_token`, on Windows `type secrets\viewer_token`). The **Chat** tab talks to Qwen; **Live**, **Run** and **Audit** work without it.
+
+| Situation | What to do |
+| --- | --- |
+| **Linux, Ollama installed on the host** | Ollama listens on `127.0.0.1` only by default, which a container cannot reach on Linux. Start it with `OLLAMA_HOST=0.0.0.0 ollama serve` (and firewall port 11434 from other machines), or use the Ollama container below. `doctor` reports this as "cannot reach Ollama". On Mac and Windows (Docker Desktop) the default works. |
+| **Ollama in Docker instead** (best with an NVIDIA GPU on Linux; slow on a Mac because Docker cannot use its GPU) | `make up-qwen-ollama` then `make pull-model`. For a GPU add `-f docker-compose.gpu.yml` to the compose command. |
+| **Qwen on a different machine** | Set `OLLAMA_URL=http://<that machine>:11434` in `.env`, then `make up-qwen`. Nothing else changes. |
+| **A smaller model** | Set `OLLAMA_MODEL=<tag>` in `.env` (for example a smaller Qwen) and `ollama pull <tag>`. 24 GB of RAM is tight for the 35B default. |
+| **A port is already used** | Set `GUARD_HOST_PORT`, `COLLECTOR_HOST_PORT`, `CONSOLE_HOST_PORT` or `QWEN_HOST_PORT` in `.env`. |
+| **Token expired** (about every 12 hours) | Get a new one from the desk, then `python3 scripts/setup.py init --replace-token` and `docker compose restart guard`. |
+| **Update the code** | `git pull`, then `make up-qwen` (it rebuilds the one shared image). |
+| **Windows** | Run the same commands in PowerShell (`python scripts\setup.py init`). `.gitattributes` keeps the Linux shell scripts at LF line endings; use `docker compose` where there is no `make`. |
+| **Stop / reset** | `make down` stops everything and keeps the data; `make rotate` makes new keys. |
+
+Keys, the MDP token and `.env` are generated on the machine and are **never** in git. Everything on this page was tested from a clean copy of the repository (only the files git would contain) with fresh keys, on separate ports, including the chat path and the audit shipping.
+
+---
+
 ## 1. Layout
 
 | Path | What it is |
