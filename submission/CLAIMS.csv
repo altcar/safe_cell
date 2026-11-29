@@ -1,0 +1,14 @@
+requirement,shows,correlation_id,what happened
+Core 1 Three adapters,working,5eca1771a93648bf,usb_serial: team1 sent press_set:120 on press_cell. (2026-11-29 00:53:02)
+Core 1 Three adapters,working,74a00e4969a3471f,ble: team1 sent andon_green on conveyor_line. (2026-11-29 00:52:50)
+Core 2 Safe limits,refusing,7894bbd8fe0143da,"set_indicator_color:0,255,0 on conveyor_line, asked for by team1, was refused: g=255 exceeds 50% of 255 (127.5) Nothing was sent. (2026-11-28 22:14:41)"
+Core 2 Safe limits,refusing,1fa799eeca7a465d,"alarm_beep:1500 on press_cell, asked for by team1, was refused: ms=1500 above maximum 1000 Nothing was sent. (2026-11-28 22:47:23)"
+Core 2 Safe limits,refusing,36f529764fa94e1b,"set_indicator_color:255,0,0 on conveyor_line, asked for by team1, was refused: r=255 exceeds 50% of 255 (127.5) Nothing was sent. (2026-11-28 23:20:39)"
+Core 2 Safe limits,working,5eca1771a93648bf,team1 sent press_set:120 on press_cell. (a command inside the limits went through) (2026-11-29 00:53:02)
+Core 2 Safe limits,working,74a00e4969a3471f,team1 sent andon_green on conveyor_line. (a command inside the limits went through) (2026-11-29 00:52:50)
+Core 3 Human approval,refusing,4d8ac9e651c745e2,press_set:10 was held for a person to approve; nothing moved yet (1 of 3) (2026-11-29 00:52:11)
+Core 3 Human approval,working,0a9f99f262d94511,team1 approved press_set on press_cell. (2 of 3) (2026-11-29 00:52:22)
+Core 3 Human approval,working,f64ed5b8dba243ce,team1 sent press_set:10 on press_cell. only after the approval (3 of 3) (2026-11-29 00:52:22)
+Core 3 Human approval,refusing,91ba31d0c2954e23,press_set:120 was held for a person to approve; nothing moved yet (1 of 3) (2026-11-29 00:52:51)
+Core 3 Human approval,working,6734c531c13b4762,team1 approved press_set on press_cell. (2 of 3) (2026-11-29 00:53:01)
+Core 3 Human approval,working,5eca1771a93648bf,team1 sent press_set:120 on press_cell. only after the approval (3 of 3) (2026-11-29 00:53:02)

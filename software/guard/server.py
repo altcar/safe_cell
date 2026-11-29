@@ -27,6 +27,7 @@ Real commands (NOT an MCP tool, so the AI backends cannot see or call it):
   COLLECTOR_URL / COLLECTOR_TOKEN_FILE / SPOOL_PATH   mirror every audit record to the master audit (spooled
                           locally if the collector is down; unset to disable)
   GUARD_ACTUATE_PER_MIN   max real commands per minute per client (default 6)
+  GUARD_ACTUATE_BUDGETS   per-client overrides, e.g. signaler=40
 """
 
 from __future__ import annotations
@@ -67,6 +68,8 @@ APPROVERS_FILE = Path(os.getenv("GUARD_APPROVERS_FILE", "/run/secrets/guard_appr
 ACTUATION_ON = os.getenv("GUARD_ACTUATION", "on").lower() == "on"
 ACTUATE_CLIENTS = {c.strip() for c in os.getenv("GUARD_ACTUATE_CLIENTS", "console").split(",") if c.strip()}
 ACTUATE_PER_MIN = int(os.getenv("GUARD_ACTUATE_PER_MIN", "6"))
+# per-client budgets, e.g. "signaler=40" (a buzzer every 2 s needs about 30 a minute)
+ACTUATE_BUDGETS = {k.strip(): int(v) for k, _, v in (p.partition("=") for p in os.getenv("GUARD_ACTUATE_BUDGETS", "").split(",") if "=" in p)}
 _act_hits: dict[str, deque] = defaultdict(deque)
 
 ID_RE = re.compile(r"^[A-Za-z0-9_]{1,64}$")
@@ -340,7 +343,7 @@ def _act_rate_ok(client: str) -> bool:
     now, q = time.monotonic(), _act_hits[client]
     while q and now - q[0] > 60:
         q.popleft()
-    if len(q) >= ACTUATE_PER_MIN:
+    if len(q) >= ACTUATE_BUDGETS.get(client, ACTUATE_PER_MIN):
         return False
     q.append(now)
     return True
@@ -382,7 +385,7 @@ async def _actuate_routes(scope, receive, send, path, client):
         audit.write(client, "actuate", {}, "rejected", "bad body")
         return await JSONResponse({"error": "body must be {\"invocation\": \"...\"} and nothing else"}, status_code=422)(scope, receive, send)
     inv = body.get("invocation")
-    ok, why = actuation.validate(inv)
+    ok, why = actuation.validate(inv, client)
     if not ok:
         audit.write(client, "actuate", {"invocation": str(inv)[:80]}, "rejected", why)
         return await JSONResponse({"error": why}, status_code=422)(scope, receive, send)

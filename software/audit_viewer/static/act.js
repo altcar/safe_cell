@@ -77,7 +77,10 @@
     if (!fresh(i)) { refreshButtons(); return; }
     pending = i;
     $('confirm-cmd').textContent = i;
-    $('confirm-why').textContent = 'The MDP dry run said SEND. This will go to the real hardware.';
+    const w = (dry.get(i) || {}).would;
+    $('confirm-why').textContent = w === 'hold'
+      ? 'The MDP will hold this until a person approves it with a passkey on the station.'
+      : 'The MDP dry run said SEND. This will go to the real hardware.';
     dlg.showModal();
   }
   $('confirm-cancel').addEventListener('click', () => { pending = null; dlg.close(); });
@@ -178,7 +181,7 @@
   window.consoleSend = {
     dry: dryRunInv,
     ask: askConfirmInv,
-    ready: (i) => { const d = fresh(i); return !!(enabled && d && d.would === 'send'); },
+    ready: (i) => { const d = fresh(i); return !!(d && (d.would === 'send' || (d.would === 'hold' && i.startsWith('press_cell.usb_serial.press_set')))); },
   };
 
   loadActions();

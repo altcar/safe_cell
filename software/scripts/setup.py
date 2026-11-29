@@ -43,7 +43,7 @@ OLLAMA_MODEL=qwen3.5:35b
 """
 
 REQUIRED_SECRETS = ["mdp_token", "guard_clients", "guard_approvers", "collector_ingest", "collector_viewer",
-                    "client_console", "client_backend_qwen", "api_key_qwen", "viewer_token", "ingest_guard", "ingest_console"]
+                    "client_console", "client_signaler", "client_claude_mcp", "client_backend_qwen", "api_key_qwen", "viewer_token", "ingest_guard", "ingest_console"]
 DEFAULT_PORTS = {"GUARD_HOST_PORT": 9010, "COLLECTOR_HOST_PORT": 9200, "CONSOLE_HOST_PORT": 9300, "QWEN_HOST_PORT": 8001}
 PY_IMAGE = "python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
 
@@ -297,9 +297,22 @@ def classify_container(state: str) -> str:
     return "ok" if health in ("", "healthy") else "bad"
 
 
+def check_claude_key(env: dict[str, str]) -> tuple[str, str, str]:
+    """Only matters if the chat is pointed at the Claude backend."""
+    if "backend-claude" not in effective(env, "CHAT_URL", ""):
+        return INFO, "chat uses the Qwen backend: no Anthropic key needed", ""
+    p = SECRETS / "anthropic_key"
+    key = p.read_text().strip() if p.exists() else ""
+    if not key:
+        return FAIL, "chat is set to the Claude backend but secrets/anthropic_key is empty", "put your Anthropic API key in secrets/anthropic_key (console.anthropic.com), then: make up-claude"
+    if not key.startswith("sk-ant-"):
+        return WARN, "secrets/anthropic_key does not look like an Anthropic key (expected sk-ant-...)", "check you pasted the whole key and nothing else"
+    return OK, "Anthropic key present", ""
+
+
 def check_services() -> list[tuple[str, str, str]]:
     out = []
-    for name in ("guard", "collector", "audit-viewer", "backend-qwen"):
+    for name in ("guard", "collector", "audit-viewer", "backend-qwen", "backend-claude"):
         project = os.environ.get("COMPOSE_PROJECT_NAME", "safe-cell")
         r = _run(["docker", "inspect", "-f", "{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}", f"{project}-{name}-1"], 20)
         if r.returncode:
@@ -329,7 +342,8 @@ def cmd_doctor(args) -> int:
         rows += check_ports(env, running)
         if not args.no_network:
             rows.append(check_station(env))
-            rows += check_ollama(env)
+            rows += check_ollama(env) if "backend-qwen" in effective(env, "CHAT_URL", "http://backend-qwen:8000/api/chat") else []
+        rows.append(check_claude_key(env))
         rows += check_services()
     width = max(len(r[1]) for r in rows)
     bad = 0

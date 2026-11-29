@@ -22,6 +22,7 @@ up-all: secrets     ## guard + collector + console (http://127.0.0.1:9300)
 	$(BUILD)
 	$(C) up -d guard collector audit-viewer
 up-claude: secrets  ## everything + Claude backend (needs secrets/anthropic_key)
+	@test -s secrets/anthropic_key || { echo "secrets/anthropic_key is empty. Put your Anthropic API key in it (see README), then run make up-claude again."; exit 1; }
 	$(BUILD)
 	$(C) --profile claude up -d
 up-qwen: secrets    ## everything + Qwen backend (Ollama running on this machine or at OLLAMA_URL)

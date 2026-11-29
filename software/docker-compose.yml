@@ -32,8 +32,9 @@ services:
       AUDIT_PATH: /audit/audit.jsonl
       GUARD_HOST: 0.0.0.0
       GUARD_ACTUATION: ${GUARD_ACTUATION:-on}           # kill switch for real commands (on|off)
-      GUARD_ACTUATE_CLIENTS: console
+      GUARD_ACTUATE_CLIENTS: console,signaler
       GUARD_ACTUATE_PER_MIN: "6"
+      GUARD_ACTUATE_BUDGETS: signaler=40      # the automatic status light and buzzer
       COLLECTOR_URL: http://collector:9200
       COLLECTOR_TOKEN_FILE: /run/secrets/ingest_guard
       SPOOL_PATH: /audit/spool.jsonl          # events wait here if the collector is down, then replay
@@ -86,12 +87,15 @@ services:
       POLL_SECONDS: ${CONSOLE_POLL_SECONDS:-8}
       COLLECTOR_TOKEN_FILE: /run/secrets/ingest_console
       SPOOL_PATH: /spool/spool.jsonl
+      PROFILE_PATH: /data/profile.json      # the active scenario profile survives restarts
+      SIGNALS_CONFIG: /config/signals.json  # YOUR editable settings for lights, buzzer and the press request
+      SIGNAL_TOKEN_FILE: /run/secrets/client_signaler
       # chat goes through OUR AI backend container (the console has no internet). Qwen itself lives wherever that
       # backend's OLLAMA_URL points: this host, the showcase machine, anywhere reachable from the backend.
       CHAT_URL: ${CHAT_URL:-http://backend-qwen:8000/api/chat}
       CHAT_KEY_FILE: ${CHAT_KEY_FILE:-/run/secrets/api_key_qwen}
-    secrets: [viewer_token, client_console, ingest_console, api_key_qwen, api_key_claude]
-    volumes: ["console_spool:/spool"]
+    secrets: [viewer_token, client_console, client_signaler, ingest_console, api_key_qwen, api_key_claude]
+    volumes: ["console_spool:/spool", "console_state:/data", "./config:/config:ro"]
     networks: [audit_net, ai_net, view_net]   # collector, guard, and host access (no outbound NAT)
     ports: ["127.0.0.1:${CONSOLE_HOST_PORT:-9300}:9300"]        # open http://127.0.0.1:9300 ; user admin, password = secrets/viewer_token
     depends_on: { collector: { condition: service_healthy }, guard: { condition: service_healthy } }
@@ -175,6 +179,7 @@ volumes:
   guard_audit: {}
   master_audit: {}
   console_spool: {}
+  console_state: {}
   ollama_models: {}
 
 secrets:
@@ -190,5 +195,6 @@ secrets:
   anthropic_key:         { file: ./secrets/anthropic_key }
   viewer_token:          { file: ./secrets/viewer_token }
   client_console:        { file: ./secrets/client_console }
+  client_signaler:       { file: ./secrets/client_signaler }
   ingest_guard:          { file: ./secrets/ingest_guard }
   ingest_console:        { file: ./secrets/ingest_console }

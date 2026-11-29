@@ -51,7 +51,7 @@
   }
 
   // ---- one reading tile ---------------------------------------------------
-  function tile(name, r, limit) {
+  function tile(name, r, limit, scn) {
     const t = el('div', 'tile');
     const row = el('div', 'row');
     row.append(el('span', 'name', name));
@@ -70,14 +70,22 @@
     t.append(val);
 
     if (name === 'distance_cm' && r && r.value !== null) {
+      const warn = scn && scn.profile ? scn.profile.sensors.distance_cm.warn_below : 0;
+      const danger = scn && scn.profile ? scn.profile.sensors.distance_cm.danger_below : limit;
+      const max = Math.max(150, Math.ceil(warn * 1.25 / 10) * 10);
       const g = el('div', 'gauge');
-      const fill = el('div', 'fill' + (r.value <= limit ? ' near' : ''));
-      fill.style.width = `${Math.min(r.value, 150) / 150 * 100}%`;
+      const fill = el('div', 'fill' + (r.value <= danger ? ' near' : r.value <= warn ? ' mid' : ''));
+      fill.style.width = `${Math.min(r.value, max) / max * 100}%`;
       const mark = el('div', 'mark');
-      mark.style.left = `${limit / 150 * 100}%`;
+      mark.style.left = `${danger / max * 100}%`;
       g.append(fill, mark);
+      if (warn > danger) {
+        const wm = el('div', 'mark warnmark');
+        wm.style.left = `${warn / max * 100}%`;
+        g.append(wm);
+      }
       const lab = el('div', 'gauge-labels');
-      lab.append(el('span', '', '0'), el('span', '', `${limit} cm interlock`), el('span', '', '150+'));
+      lab.append(el('span', '', '0'), el('span', '', warn > danger ? `${danger} danger · ${warn} cm warning` : `${danger} cm interlock`), el('span', '', `${max}+`));
       t.append(g, lab);
     }
     if (r && r.history && r.history.length > 1) {
@@ -110,7 +118,7 @@
       sub.append(badge(d.contracted ? 'contract signed' : 'no contract', d.contracted ? 'good' : 'bad'));
       card.append(sub);
       if (!d.readings.length) card.append(el('p', 'note', 'No telemetry declared in its contract.'));
-      for (const name of d.readings) card.append(tile(name, snap.readings[`${d.device_id}.${name}`], snap.interlock_cm));
+      for (const name of d.readings) card.append(tile(name, snap.readings[`${d.device_id}.${name}`], snap.interlock_cm, snap.scenario));
       box.append(card);
     }
   }
@@ -120,7 +128,9 @@
       const r = await fetch('/api/live', { credentials: 'same-origin' });
       if (r.status === 401) { location.reload(); return; }
       if (r.status === 503) { $('live-err').hidden = false; $('live-err').textContent = 'Telemetry is not enabled on this console.'; return; }
-      render(await r.json());
+      const snap = await r.json();
+      render(snap);
+      document.dispatchEvent(new CustomEvent('live', { detail: snap }));
     } catch (_) {
       $('live-err').hidden = false;
       $('live-err').textContent = 'Console unreachable.';

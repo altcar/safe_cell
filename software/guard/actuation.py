@@ -45,14 +45,29 @@ LABELS = {
 }
 
 
-def validate(invocation: object) -> tuple[bool, str]:
+# Per-client rules (code, not config: widening them is a reviewed change).
+# * "signaler" (the automatic status light and buzzer) may ONLY drive the andon lights, the buzzer and the run lamp.
+# * "console" (a person, after a dry run and a confirm) may additionally ask for press_set. It is deliberately NOT in
+#   ALLOWED, so the AI chat and the generic command list never see it; the MDP still demands a station passkey for it.
+SIGNAL_ONLY = frozenset({
+    "conveyor_line.ble.andon_green", "conveyor_line.ble.andon_yellow", "conveyor_line.ble.andon_red",
+    "press_cell.usb_serial.alarm_beep", "press_cell.usb_serial.run_led_on", "press_cell.usb_serial.run_led_off",
+})
+RESTRICTED = {"signaler": SIGNAL_ONLY}
+CONSOLE_EXTRA: dict[str, tuple[int, int]] = {"press_cell.usb_serial.press_set": (0, 120)}
+
+
+def validate(invocation: object, client: str | None = None) -> tuple[bool, str]:
     """(True, "") if the exact command is on the list, else (False, reason)."""
     if not isinstance(invocation, str) or not INVOCATION_RE.fullmatch(invocation):
         return False, "malformed command"
     head, sep, arg = invocation.partition(":")
-    if head not in ALLOWED:
+    extra = client == "console" and head in CONSOLE_EXTRA
+    if head not in ALLOWED and not extra:
         return False, "command is not on the allowed list"
-    rule = ALLOWED[head]
+    if client in RESTRICTED and head not in RESTRICTED[client]:
+        return False, "this client may only drive the status lights, the buzzer and the run lamp"
+    rule = CONSOLE_EXTRA[head] if extra else ALLOWED[head]
     if rule is None:
         return (False, "this command takes no argument") if sep else (True, "")
     if not sep or not INT_RE.fullmatch(arg):

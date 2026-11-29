@@ -177,6 +177,30 @@ class Containers(unittest.TestCase):
         self.assertEqual(c(""), "stopped")
 
 
+class ClaudeKey(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        p = mock.patch.object(setup, "SECRETS", Path(self.tmp.name))
+        p.start(); self.addCleanup(p.stop)
+        self.claude = {"CHAT_URL": "http://backend-claude:8000/api/chat"}
+
+    def test_not_needed_for_qwen(self):
+        self.assertEqual(setup.check_claude_key({"CHAT_URL": "http://backend-qwen:8000/api/chat"})[0], setup.INFO)
+        self.assertEqual(setup.check_claude_key({})[0], setup.INFO)
+
+    def test_empty_missing_odd_and_good_keys(self):
+        self.assertEqual(setup.check_claude_key(self.claude)[0], setup.FAIL)                 # no file
+        (Path(self.tmp.name) / "anthropic_key").write_text("")
+        self.assertEqual(setup.check_claude_key(self.claude)[0], setup.FAIL)                 # empty
+        (Path(self.tmp.name) / "anthropic_key").write_text("hello\n")
+        self.assertEqual(setup.check_claude_key(self.claude)[0], setup.WARN)                 # wrong shape
+        (Path(self.tmp.name) / "anthropic_key").write_text("sk-ant-abc123\n")
+        status, msg, _ = setup.check_claude_key(self.claude)
+        self.assertEqual(status, setup.OK)
+        self.assertNotIn("abc123", msg)                                                      # never echoed
+
+
 def time_now():
     import time
     return time.time()

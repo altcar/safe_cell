@@ -1,0 +1,20 @@
+{
+  "description": "Zone interlock: stop the press and the conveyor when someone is within 50 cm of the light curtain, when the guard door is open, or when the distance sensor reports nothing (0 = no echo, treated as unsafe)",
+  "enabled": true,
+  "when": {
+    "op": "any",
+    "items": [
+      {"telemetry": {"device_id": "press_cell", "name": "distance_cm", "op": "<=", "value": 50, "interval_ms": 500}},
+      {"telemetry": {"device_id": "press_cell", "name": "guard_closed", "op": "==", "value": 0, "interval_ms": 500}}
+    ]
+  },
+  "execution": {
+    "mode": "once",
+    "on_conflict": "skip",
+    "on_start": [
+      {"invoke": "press_cell.usb_serial.press_stop"},
+      {"invoke": "conveyor_line.ble.conveyor_stop"}
+    ],
+    "on_stop": []
+  }
+}

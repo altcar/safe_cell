@@ -61,3 +61,7 @@ Before uploading to `https://mdp-station-N.<tailnet>.ts.net/rulebook`:
    - `ble=AA:BB:CC:DD:EE:FF` (discovered via AI `scan` tool)
    - `wifi=<ESP32_IP>:3333` (printed on 115200 baud serial monitor at boot)
 3. Press **Send to the desk** and wait until status shows **signed** (~1 minute).
+
+## Building a rulebook from an AI answer
+
+The console's **Rulebook** tab (`http://127.0.0.1:9300`) turns an AI answer into a rulebook CSV in the shape the station expects (see `MDP-rulebook-guide.md`): one row, 11 columns, signing columns empty. It checks the guide's rules, runs `hardware/tools/gen_rulebook.py`'s validator, and compares the result with the CSVs in this folder, which are the **baseline** the guard uses to decide whether an AI rulebook is the same, stricter or weaker. Changing what counts as safe therefore needs a commit to these files, not an AI prompt. The console never submits anything: paste the CSV on the station's Rulebook page. See `software/README.md`, section 7.

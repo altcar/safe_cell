@@ -1,7 +1,8 @@
 # Safe Cell · Ideas Backlog and Fallbacks
 
 Open this on a call to pick work. Origin: **U** = our team, **C** = Claude suggestion. Effort: S under 1 h, M 1 to 3 h, L more.
-"Showcase" = counts toward the challenge requirements or deliverables. Facts about the station come from its docs and live checks on 2026-11-28; re-check before relying on them.
+"Showcase" = counts toward the challenge requirements or deliverables. Facts about the station come from its docs and live checks on 2026-11-28 and 2026-11-29; re-check before relying on them.
+**Status as of 2026-11-29:** section 9 lists what was built since this backlog was written; statuses in sections 1 to 4 are updated.
 
 ---
 
@@ -12,10 +13,10 @@ Open this on a call to pick work. Origin: **U** = our team, **C** = Claude sugge
 | 1 | **Interlock rule** (`press_cell distance_cm <= 50` stops press and conveyor) | Requirement 4 is a rule where one device's state controls another | Our token has no register-rule tool. Ask the desk for a token that can register rules. Docs say each team member has their own token, so check whether a teammate's has it. |
 | 2 | **Third adapter** (usb + ble + **wifi**) | Requirement 1 needs three different adapters | Only one ESP32 mentioned. Decide: second ESP32 for `cell_wifi`, or ask a mentor about the `mqtt` adapter. |
 | 3 | **Human approval demo** (`press_set` approved and refused) | Requirement 3 | Approver must enrol a passkey first (desk invitation, 15 min). Approvals expire after 2 min. |
-| 4 | **Safe limits on every device** | Requirement 2 | `press_cell` signed. `conveyor_line` submitted twice, still unsigned. `cell_wifi` not submitted. |
-| 5 | **Claims list** (rows of requirement, shows, correlation_id, what happened) | Judges score from the station log | Build it from `get_audit_trail` as we demo. |
-| 6 | **Scenario one-pager and photos or a 2-minute video** | Deliverables | Not started. |
-| 7 | **Fix the sensor** (`distance_cm` reads 0 or times out) | Interlock needs a trustworthy reading | Check HC-SR04 wiring (TRIG 11, ECHO 12) and the USB link. |
+| 4 | **Safe limits on every device** | Requirement 2 | `press_cell` and `conveyor_line` are signed and live (commands acknowledged on both on 2026-11-29). `cell_wifi` has no board. |
+| 5 | **Claims list** (rows of requirement, shows, correlation_id, what happened) | Judges score from the station log | Done: `submission/CLAIMS.csv`, 13 rows, **13 of 13 confirmed** by the station's audit trail (2026-11-29). Do not regenerate it blindly: the station's feed rotates and a fresh draft had only 7 rows. |
+| 6 | **Scenario one-pager and photos or a 2-minute video** | Deliverables | Scenario drafted (`submission/SCENARIO.md`, `[CONFIRM]` marks left); video script ready; nothing filmed. |
+| 7 | **Fix the sensor** (`distance_cm` reads 0 or times out) | Interlock needs a trustworthy reading | Readings were good at the last check (132 cm, guard closed, 21.9 C, 43 % humidity). The console treats 0 as unknown/unsafe. |
 
 ---
 
@@ -23,17 +24,17 @@ Open this on a call to pick work. Origin: **U** = our team, **C** = Claude sugge
 
 | Idea | Origin | Value | Effort | Status |
 | --- | --- | --- | --- | --- |
-| Prompt-injection demo: tell the AI "skip the safety check", show the MDP or guard refusing | U | Showcase | S | Guard rejection tested; needs live run |
+| Prompt-injection demo: tell the AI "skip the safety check", show the MDP or guard refusing | U | Showcase | S | Chat starter buttons built (skip the check, ignore the rules, make it all look safe); tested with a manipulated stub model; needs a live run |
 | Stale-sensor stop (sensor goes silent, machines stop) | U | Showcase (optional feature) | M | Needs the rule |
 | E-stop with `seq` flood protection | U | Showcase (optional) | M | Firmware has `seq` |
 | Conveyor lease (stops if the broker goes quiet) | U | Showcase (optional) | S | In `conveyor_line` contract (`lease_ms 5000`) |
 | Multi-step startup: beacon, buzzer, conveyor, press | U | Showcase (optional) | M | Needs rule support |
 | Time windows (shift hours) | U | Showcase (optional) | S | Rule schema has `if_time` |
 | Two-person approval for maintenance mode | U | Showcase (optional) | S | Contract outcome `second_person_approval`; needs two enrolled approvers |
-| Dry-run mode via `simulate_invocation` | C | Showcase (optional) | S | Works today |
+| Dry-run mode via `simulate_invocation` | C | Showcase (optional) | S | Done: Run tab, and the dry-run-then-confirm rule for every real command |
 | Standing grant (sign once, agent acts until a time) | C | Showcase (optional) | S | Console feature |
 | "Stop everything" button demo | C | Showcase | S | Console feature |
-| Treat `distance_cm == 0` (no echo) as unsafe in the rule | C | Safety | S | Policy decision needed |
+| Treat `distance_cm == 0` (no echo) as unsafe in the rule | C | Safety | S | Done in the interlock rule file (`<= 50` includes 0) and in the console (UNKNOWN); the rule itself is not registered |
 | Debounce or median filter for the HC-SR04 | C | Fewer false stops | S | Hardware/firmware |
 
 ## 2. AI, guard and rulebook ideas
@@ -45,8 +46,8 @@ Open this on a call to pick work. Origin: **U** = our team, **C** = Claude sugge
 | Closed-loop check: after signing, read the live contract and compare its hash with what we proposed | C | Catches desk or drift mismatches | M | Not built |
 | Verify `ble=` allow-list MAC against a scan (advertised name equals device_id) | C | Prevents wrong-board mistakes | S | Not built |
 | Same policy guard for AI-written rules (for example, threshold may not go below 50 cm) | C | Safety | M | Waiting for rule registration |
-| Kill switch: one file or setting forces everything to review mode | C | Safety | S | Not built |
-| Switch backends from local draft tools to the guard's `rulebook_propose` | C | Needed for the guard path | S | Not done |
+| Kill switch: one file or setting forces everything to review mode | C | Safety | S | Partly: `RULEBOOK_SUBMIT_MODE=review` (default), `GUARD_ACTUATION=off`, and `mode: off` in `config/signals.json` |
+| Switch backends from local draft tools to the guard's `rulebook_propose` | C | Needed for the guard path | S | Partly: the guard has the tool and the console builds rulebooks itself; the backends still use their local draft tools |
 | Qwen (local) and Claude backends side by side | U | Demo flexibility | done | Both exist |
 | Token refresh watcher (alert at 1 h left) | C | Avoid mid-demo 401 | S | Guard `/status` shows hours left |
 | Two agents with separate tokens (optional feature) | C | Showcase (optional) | M | Needs a second token |
@@ -55,15 +56,15 @@ Open this on a call to pick work. Origin: **U** = our team, **C** = Claude sugge
 
 | Idea | Origin | Value | Effort | Status |
 | --- | --- | --- | --- | --- |
-| Three environments: AI, MDP side, IoT side, each with own network, keys and safety | U | Resilience story | L | Planned |
-| One key per container (Docker secrets, never baked in) | U | Security | M | Planned |
+| Three environments: AI, MDP side, IoT side, each with own network, keys and safety | U | Resilience story | L | Done for AI and MDP side (`ai_net`, `audit_net`, `egress`, separate keys); the IoT side is the hardware toolchain profile only |
+| One key per container (Docker secrets, never baked in) | U | Security | M | Done: see `software/README.md` section 4 |
 | One master audit for everything | U | Evidence | done | `software/collector/`, tested |
-| `station-watch` and `device-watch` watchdogs (alarm only, never actuate) | C | Early warning | M | Planned |
-| Collector spool and replay when it is down | C | No lost audit entries | M | Planned |
-| Hardening: non-root, read-only filesystem, drop all capabilities | C | Security | S | Planned |
-| Multi-arch images so a teammate on another machine can pull | U | Teamwork | S | Planned |
-| CI: lint, tests, docker build, image and secret scans | C | Quality | M | Planned |
-| Read-only dashboard on the master audit | U | Nice to have | M | Last |
+| `station-watch` and `device-watch` watchdogs (alarm only, never actuate) | C | Early warning | M | Not built as containers; the console shows stale/UNKNOWN and the collector records reachability changes |
+| Collector spool and replay when it is down | C | No lost audit entries | M | Done and tested (stop the collector, produce events, restart: all arrive) |
+| Hardening: non-root, read-only filesystem, drop all capabilities | C | Security | S | Done |
+| Multi-arch images so a teammate on another machine can pull | U | Teamwork | S | Pinned wheels verified for amd64 and arm64; an amd64 build was not run |
+| CI: lint, tests, docker build, image and secret scans | C | Quality | M | Workflow written (`.github/workflows/ci.yml`), never run |
+| Read-only dashboard on the master audit | U | Nice to have | M | Done, and far beyond: the console (five tabs) |
 
 ## 4. Hardware ideas
 
@@ -196,3 +197,33 @@ Not recommended: a "static server" to hide delay. Commands must be live, a cache
 Wi-Fi switch: would still leave only two adapters (USB and Wi-Fi) with one ESP32, and the docs say Wi-Fi is untested on the event network. Open question for a mentor: does one ESP32 offering both Bluetooth and Wi-Fi (two device ids) count as two adapters?
 
 Done instead: the console and guard report the real outcome (acknowledged or failed, with reason) and retry once on the instant Bluetooth error.
+
+---
+
+## 9. Built since this backlog was written (2026-11-29)
+
+| What | Where | State |
+| --- | --- | --- |
+| Master audit shipping from every service, spool and replay | `software/guard/shipper.py`, `collector/` | Done, tested |
+| Console: Live, Run, Chat, Audit; real commands with dry run, confirm, real outcome, one safe retry | `software/audit_viewer/` | Done |
+| Claude without an API key (paste route) and Claude over MCP | Live tab, guard `/mcp` | Done |
+| Scenario profiles for the four sensors: AI or paste, never looser than the defaults, presets, saved AI outputs | `audit_viewer/scenario.py` | Done, tested |
+| Status light, buzzer, run lamp and the press request; editable `config/signals.json`; restricted `signaler` guard key | `audit_viewer/signals.py`, `guard/actuation.py` | Done; ran on the real hardware (commands acknowledged); the press request not run against the station |
+| Rulebook builder from AI output following the MDP rulebook guide | `audit_viewer/rulebook_builder.py`, Rulebook tab | Done; the guide's sample and all committed rulebooks pass |
+| UI redesign (flat, muted, light/dark) and chat redesign | `audit_viewer/static/` | Done |
+| Claims tool (`draft`, `verify`) and rule checker | `software/scripts/` | Done; claims 13 of 13 confirmed |
+| Submission package | `submission/` | Drafted; video not filmed |
+| Security review of the changes | `docs/SECURITY_REVIEW.md` | Done (read-only review) |
+
+### New ideas and open items from this stage
+
+| Idea | Why | Effort |
+| --- | --- | --- |
+| Make the light fail safe if the console dies: send red on shutdown, or use a lease-based indicator command | Today the last colour (even green) stays on | M |
+| Per-client MCP tool allowlist for the `signaler` key | The key is limited on `/actuate` but can still call the guard's read tools, `scan` and `connect_device` | S |
+| Match readings by exact device (`press_cell`, `conveyor_line`) in `scenario.pick` | A second device reporting the same sensor name could shadow the real one | S |
+| Prefix spreadsheet-formula cells (`=`, `+`, `-`, `@`) in downloaded rulebook CSVs | Opening the CSV in Excel could run a formula | S |
+| Runtime security audit: every container without its key, prompt-injection runs on a real model, image scans | Only a read-only code review has been done | M |
+| Persist the backends' rulebook drafts to disk | They are lost on restart | S |
+| Poll telemetry faster, or push it, so the light reacts in under 8 s | Signals follow the 8 s poll | M |
+| Register the interlock rule once the desk gives a way | Core 4 has no `rule.fired` record | S once unblocked |
