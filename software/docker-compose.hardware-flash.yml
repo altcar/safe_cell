@@ -1,0 +1,13 @@
+# Linux hosts only. Adds USB access to the hardware toolchain so `make flash-uno` / `make flash-ble` can upload.
+# Docker on macOS cannot pass USB devices through; flash from the Mac with avrdude instead (hardware/README.md, section 5).
+#
+#   docker compose -f docker-compose.yml -f docker-compose.hardware-flash.yml --profile hardware run --rm hardware make flash-uno UNO_PORT=/dev/ttyACM0
+#
+# This is the one place we accept elevated access, and it is still narrower than hardware/docker-compose.yml:
+# only the serial devices you name are passed through, nothing is privileged, and no secrets are mounted.
+services:
+  hardware:
+    devices:
+      - "${UNO_PORT:-/dev/ttyACM0}:${UNO_PORT:-/dev/ttyACM0}"
+    group_add: ["dialout"]
+    command: ["bash"]

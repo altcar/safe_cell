@@ -162,7 +162,7 @@ Runs on any Docker engine (Colima or Docker Desktop). One image (`safe-cell:dev`
 | --- | --- | --- |
 | `guard` | Only holder of the MDP token. Allowlisted tools, per-client keys, rate limit, hash-chained audit, `rulebook_propose`, human approver endpoints | `127.0.0.1:9010` |
 | `collector` | Master audit: our services' events plus the station's `/api/activity`, in one hash-chained log | `127.0.0.1:9200` |
-| `audit-viewer` (the web console) | Tabs: **Live** telemetry from one cached poller with a CLEAR/OCCUPIED/UNKNOWN zone banner, **Run** an MCP-style read-only and dry-run tool runner, **Audit** with claims CSV export. Cannot send device commands. Browser login: user `admin`, password = `secrets/viewer_token` | `127.0.0.1:9300` |
+| `audit-viewer` (the web console) | Tabs: **Live** telemetry from one cached poller with a CLEAR/OCCUPIED/UNKNOWN zone banner, **Run** an MCP-style read-only and dry-run tool runner, **Audit** with claims CSV export. Can send only a fixed list of safe-state and low-risk commands, after a dry run and a confirm; cannot approve anything. Browser login: user `admin`, password = `secrets/viewer_token` | `127.0.0.1:9300` |
 | `backend-claude` (profile `claude`) | Claude AI service, talks only to the guard | `127.0.0.1:8000` |
 | `backend-qwen` (profile `qwen`) | Qwen AI service (Ollama on the host), talks only to the guard | `127.0.0.1:8001` |
 
@@ -182,3 +182,17 @@ make ps / make logs / make down / make test
 - **Approving a held rulebook.** `curl -H "Authorization: Bearer $(cat secrets/approver_token)" http://127.0.0.1:9010/rulebook/pending`, then `POST /rulebook/approve` with `{"id": "<id>"}`. `RULEBOOK_SUBMIT_MODE=auto` lets approved proposals submit without a human.
 - **Failure behaviour.** Stopping the collector leaves the guard serving; a crashed container restarts itself (`docker kill` counts as a manual stop and does not restart).
 - Port 9000 on this Mac is already used by another project, hence 9010.
+
+### What else is in the stack now
+
+| Piece | What it does |
+| --- | --- |
+| **Master audit** | The guard mirrors every audit record, and the console reports its dry runs, sends and chat (sizes only, never the text), to the collector. Each sender has its own key. Events are spooled to a local file first, so nothing is lost while the collector is down (verified: stop the collector, produce events, start it again, all arrive). The console's routine reads are not shipped, so they do not bury the events that matter. |
+| **Chat panel** | The console's Chat tab talks to our backend container (`CHAT_URL`, default `backend-qwen`). Qwen itself lives wherever that backend's `OLLAMA_URL` points: this host, the showcase machine, anywhere the backend can reach. The AI can only suggest a command (`PROPOSE: <invocation>`); each suggestion is checked against the guard's fixed list, and a person still has to dry-run and confirm. |
+| **Hardware toolchain** | `docker compose --profile hardware run --rm hardware make build-all` compiles every firmware using the hardware team's own `hardware/Dockerfile`, with no privileges, no capabilities, no devices and no secrets (it only sees `hardware/` and `contracts/`). Flashing from a Linux host: add `-f docker-compose.hardware-flash.yml` (passes through only the serial port you name). On macOS use `avrdude` (`hardware/README.md`, section 5). |
+
+Useful commands: `make up-all` (guard, collector, console), `make up-qwen` / `make up-claude` (AI backend), `make hw-build`, `make check` (compile, validate compose, run all tests), `make down`. Non-secret settings: copy `.env.example` to `software/.env`.
+
+**Pointing the chat at Qwen on another machine (showcase):** run Ollama there, set `OLLAMA_URL=http://<that machine>:11434` and `OLLAMA_MODEL=<tag>` in `software/.env`, then `make up-qwen`. Nothing in the console changes.
+
+**Notes on `hardware/docker-compose.yml` (the hardware team's file, left as is):** it is fine for flashing on a Linux laptop, but it mounts the whole repo (including `software/secrets/`) into a privileged root container with `/dev` and host networking. The `hardware` profile above is the safer way to build; use theirs only when you need to flash, and ideally mount only `hardware/` and `contracts/`. Their Dockerfile also downloads `arduino-cli` from the `master` install script and does not pin the base image, so rebuilds are not reproducible; consider pinning both.

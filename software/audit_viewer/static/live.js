@@ -14,7 +14,7 @@
   }
   tabs.forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
   const wanted = (location.hash || '').slice(1);
-  if (['live', 'run', 'audit'].includes(wanted)) show(wanted);
+  if (['live', 'run', 'chat', 'audit'].includes(wanted)) show(wanted);
 
   function el(tag, cls, text) {
     const n = document.createElement(tag);

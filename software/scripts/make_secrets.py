@@ -53,7 +53,7 @@ def main() -> int:
     put("guard_approvers", json.dumps({"human": approver}), a.rotate, made, derived=True)
 
     # collector: one ingest token per sender, one read-only viewer token
-    senders = {s: keep(f"ingest_{s}") for s in ("guard", "backend-claude", "backend-qwen")}
+    senders = {s: keep(f"ingest_{s}") for s in ("guard", "console", "backend-claude", "backend-qwen")}
     for s, t in senders.items():
         put(f"ingest_{s}", t, a.rotate, made)
     put("collector_ingest", json.dumps(senders), a.rotate, made, derived=True)

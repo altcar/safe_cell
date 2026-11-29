@@ -87,16 +87,16 @@ class Collector:
         if not isinstance(payload, dict):
             raise Rejected("body must be a JSON object")
         event = payload.get("event")
-        if not isinstance(event, str) or not EVENT_RE.match(event):
+        if not isinstance(event, str) or not EVENT_RE.fullmatch(event):
             raise Rejected("invalid event name")
         status = payload.get("status", "ok")
-        if not isinstance(status, str) or not STATUS_RE.match(status):
+        if not isinstance(status, str) or not STATUS_RE.fullmatch(status):
             raise Rejected("invalid status")
         summary = payload.get("summary", "")
         if not isinstance(summary, str) or len(summary) > 300:
             raise Rejected("summary must be a string of at most 300 characters")
         corr = payload.get("correlation_id")
-        if corr is not None and (not isinstance(corr, str) or not ID_RE.match(corr)):
+        if corr is not None and (not isinstance(corr, str) or not ID_RE.fullmatch(corr)):
             raise Rejected("invalid correlation_id")
         data = payload.get("data", {})
         if not isinstance(data, dict) or len(json.dumps(data)) > 4096:

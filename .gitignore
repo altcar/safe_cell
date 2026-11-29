@@ -9,3 +9,4 @@ __pycache__/
 
 software/mock_mdp/
 logs/
+hardware/.build*/

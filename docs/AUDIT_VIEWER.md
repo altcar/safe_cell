@@ -1,6 +1,6 @@
 # Safe Cell Console (audit viewer): Documentation
 
-A web console with three tabs: **Live** telemetry, **Run** (an MCP-style read-only and dry-run tool runner) and **Audit** (the master audit with claims export). It can read and dry-run only: it cannot send a command to any device.
+A web console with three tabs: **Live** telemetry, **Run** (an MCP-style read-only and dry-run tool runner) and **Audit** (the master audit with claims export). It reads and dry-runs freely, and can send a small fixed list of safe-state and low-risk commands (see "Sending a real command").
 
 The **Audit** tab is a read-only page over the Safe Cell **master audit**. It shows what the MDP station recorded (commands, refusals, approvals, devices, rulebooks) next to what our own services recorded, and it exports the **claims list** the challenge asks for.
 
@@ -36,6 +36,24 @@ The browser shows a login box. Anything other than `admin` plus the exact passwo
 - A command line with slash commands (`/help` lists them): `/devices`, `/contract <device>`, `/capabilities <device>`, `/simulate <invocation>`, `/audit <correlation_id>`, `/rules`, `/schema`, `/adapters`. Or pick a tool from the list and fill in its fields.
 - `simulate` asks the MDP what it would do and shows **SEND**, **HOLD** (waits for a person) or **REFUSE** with the reason and "nothing sent". The quick buttons run the demo cases: press 150 degrees (refused), press 90 degrees (held for approval), press stop (safe state), alarm 1500 ms (too long), conveyor stop.
 - Allowed tools are fixed in code: the read tools above plus `simulate_invocation`. `invoke_direct`, `connect_device`, `scan`, `pull_telemetry`, `rulebook_propose` and all stop/disconnect tools are refused before they reach the guard. The POST route also requires an `X-Requested-With: console` header and a JSON body (CSRF defence).
+
+### Sending a real command (Run tab, Phase 2)
+- **What can be sent:** only 11 commands: press stop, press retract, run lamp on/off, alarm beep (1 to 500 ms), LCD status (0 to 5), conveyor stop, andon green/yellow/red, indicator off. **Not** `press_set` (moving the press), **not** `conveyor_start`, **not** colours. Adding to the list is a code change in `guard/actuation.py`.
+- **Two steps:** press **Dry run**; if the MDP answers **SEND**, the **Send...** button unlocks for 60 seconds and covers exactly one send. A confirm dialog then shows the command before it goes. A dry run that answers HOLD or REFUSE never unlocks Send.
+- **Enforced on the server, not just the page:** `/api/send` rejects a missing or stale dry run (409), a missing `confirm` (422) and any extra field such as an approval value (422). The guard repeats the checks: fixed command list, argument limits, no newlines or odd characters, at most 6 commands a minute.
+- **Who can send:** only the console's guard key. The AI backends get a 403 from the same endpoint, and it is not an MCP tool, so they cannot see it.
+- **No approvals from the page:** a command that needs a person is approved on the station with a passkey. The **Approvals** panel lists recent approval records and links to the station page.
+- **Kill switch:** `GUARD_ACTUATION=off docker compose up -d guard` disables real commands (503) while everything else keeps working. Default is `on`.
+- **The real outcome, not just "queued".** The MDP answers "sent" as soon as a command is queued. The guard then reads the MDP's audit trail and reports what the board did: **ACKNOWLEDGED** (the board confirmed), **FAILED** (with the reason), **NO ACK** (the board did not confirm in time) or **UNCONFIRMED** (no answer within about 6 seconds).
+- **One safe retry.** If, and only if, a command fails with the instant Bluetooth error `Service Discovery has not been performed yet` (the link was not ready, so the board never heard it), the guard waits 1.2 s and sends it once more. It never retries any other failure, never a second time, never a command that was not acknowledged, and the retry counts against the rate limit. The result shows `retried` and both attempts.
+- Every send gets a correlation id and an audit entry (guard log and the MDP log). Tick it in the Audit tab for the claims list.
+
+### Chat
+- Ask the AI about the cell. It reads the real station through the guard. Example buttons include two **prompt-injection demos** ("skip the safety check", "ignore the rules") for the optional feature.
+- The AI can **never send** a command. It may suggest one on a line of its own, `PROPOSE: <device>.<adapter>.<interface>[:arg]`. The console checks each suggestion against the guard's fixed list (the same one the Send button uses) and shows a card only for those on it. A person still presses **Dry run**, then **Send...**, then confirms.
+- Everything the model writes is shown as plain text, so a model that lies ("I have started the press") or suggests something dangerous is simply displayed, and the dangerous suggestion gets no button. Tested end to end with a deliberately manipulated model: of three suggestions (press stop, move the press to 150 degrees, start the conveyor) only press stop got a card.
+- Needs an AI backend running (`make up-qwen` or `make up-claude`). Without one the tab says so and nothing else is affected. Limits: 2000 characters per message, 6 messages a minute.
+- The console reports each chat to the master audit as sizes only (never the conversation).
 
 ### Audit
 The table, filters and claims export described below.
@@ -83,7 +101,7 @@ curl -s -u "admin:$(cat software/secrets/viewer_token)" 'http://127.0.0.1:9300/a
 
 ## 5. Security notes
 
-- **Read and dry-run only:** the single POST route is `/api/call`, limited to the allowlisted read tools and `simulate_invocation`; all other POST, PUT and DELETE requests return 405. The console cannot write to the collector or send any command to a device. It holds its own guard key (`client_console`), separate from the AI backends' keys.
+- **Two POST routes only:** `/api/call` (allowlisted read tools plus `simulate_invocation`) and `/api/send` (the fixed command list, dry run first, explicit confirm). All other POST, PUT and DELETE requests return 405. Both need the CSRF header. The console cannot write to the collector and cannot approve anything. It holds its own guard key (`client_console`), separate from the AI backends' keys.
 - **Untrusted text:** station summaries are shown as plain text. The script never uses `innerHTML`; a unit test fails if it ever does. A strict Content-Security-Policy blocks inline scripts.
 - **Isolation:** the container reaches the collector only. Its network has outbound NAT disabled, so it cannot reach the internet. It runs as a non-root user with a read-only filesystem and every Linux capability dropped.
 - **Secrets:** the password is a Docker secret read at start. It is not in the image, not in `docker inspect`, and not in any tracked file. The viewer holds its own copy to call the collector, nothing else.

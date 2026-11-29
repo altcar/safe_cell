@@ -1,0 +1,40 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies (pinned) and pyserial for the probe tests
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r software/backend/requirements.lock pyserial
+      - name: Compile the Python
+        run: python -m compileall -q software/guard software/collector software/audit_viewer software/mdp_client software/backend software/mcp_server hardware/tools
+      - name: Unit tests
+        run: python -m unittest discover -s software/tests
+      - name: Create placeholder secrets and validate every compose profile
+        working-directory: software
+        run: |
+          python scripts/make_secrets.py
+          docker compose --profile claude --profile qwen --profile hardware config -q
+      - name: Build the service image
+        run: docker build -f software/Dockerfile -t safe-cell:ci .
+      - name: No secrets committed
+        run: |
+          if git ls-files | grep -E '(^|/)(\.env$|secrets/|[^/]*\.token$)' ; then echo "a secret file is tracked"; exit 1; fi
+
+  firmware:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile all board firmware in the hardware toolchain
+        run: |
+          docker build -t safe_cell_hw hardware
+          docker run --rm -v "$PWD":/workspace -w /workspace/hardware safe_cell_hw make build-all

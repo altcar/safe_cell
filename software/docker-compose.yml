@@ -31,12 +31,18 @@ services:
       GUARD_APPROVERS_FILE: /run/secrets/guard_approvers
       AUDIT_PATH: /audit/audit.jsonl
       GUARD_HOST: 0.0.0.0
+      GUARD_ACTUATION: ${GUARD_ACTUATION:-on}           # kill switch for real commands (on|off)
+      GUARD_ACTUATE_CLIENTS: console
+      GUARD_ACTUATE_PER_MIN: "6"
+      COLLECTOR_URL: http://collector:9200
+      COLLECTOR_TOKEN_FILE: /run/secrets/ingest_guard
+      SPOOL_PATH: /audit/spool.jsonl          # events wait here if the collector is down, then replay
       GUARD_ALLOWED_HOSTS: "127.0.0.1:9010,localhost:9010"   # host-side access to the published port
       RULEBOOK_BASELINE_DIR: /app/contracts
       RULEBOOK_TEAM: ${RULEBOOK_TEAM:-Team 102}
       RULEBOOK_SUBMIT_MODE: ${RULEBOOK_SUBMIT_MODE:-review}
       STATION_WEB: ${STATION_WEB:-https://mdp-station-1.tail1f333f.ts.net}
-    secrets: [mdp_token, guard_clients, guard_approvers]
+    secrets: [mdp_token, guard_clients, guard_approvers, ingest_guard]
     volumes: ["guard_audit:/audit"]
     networks: [ai_net, audit_net, egress]
     ports: ["127.0.0.1:9010:9000"]        # host 9010 -> guard 9000 (human approver + MCP); token protected
@@ -74,9 +80,18 @@ services:
       VIEWER_TOKEN_FILE: /run/secrets/viewer_token
       COLLECTOR_URL: http://collector:9200
       GUARD_URL: http://guard:9000/mcp
+      GUARD_HTTP_URL: http://guard:9000
+      STATION_WEB: ${STATION_WEB:-https://mdp-station-1.tail1f333f.ts.net}
       GUARD_TOKEN_FILE: /run/secrets/client_console
       POLL_SECONDS: ${CONSOLE_POLL_SECONDS:-8}
-    secrets: [viewer_token, client_console]
+      COLLECTOR_TOKEN_FILE: /run/secrets/ingest_console
+      SPOOL_PATH: /spool/spool.jsonl
+      # chat goes through OUR AI backend container (the console has no internet). Qwen itself lives wherever that
+      # backend's OLLAMA_URL points: this host, the showcase machine, anywhere reachable from the backend.
+      CHAT_URL: ${CHAT_URL:-http://backend-qwen:8000/api/chat}
+      CHAT_KEY_FILE: ${CHAT_KEY_FILE:-/run/secrets/api_key_qwen}
+    secrets: [viewer_token, client_console, ingest_console, api_key_qwen, api_key_claude]
+    volumes: ["console_spool:/spool"]
     networks: [audit_net, ai_net, view_net]   # collector, guard, and host access (no outbound NAT)
     ports: ["127.0.0.1:9300:9300"]        # open http://127.0.0.1:9300 ; password = secrets/viewer_token
     depends_on: { collector: { condition: service_healthy }, guard: { condition: service_healthy } }
@@ -127,6 +142,26 @@ services:
       timeout: 5s
       retries: 3
 
+  # ---- IoT zone: the hardware team's build toolchain (their Dockerfile), without privileges ------------------
+  # compile and test:  docker compose --profile hardware run --rm hardware make build-all
+  # It sees only hardware/ and contracts/: no secrets, no host network, no devices, not privileged.
+  # Flashing a board from Linux needs USB access: add docker-compose.hardware-flash.yml (see README).
+  hardware:
+    profiles: ["hardware"]
+    image: safe_cell_hw
+    build: { context: ../hardware }
+    working_dir: /workspace/hardware
+    command: ["make", "build-all"]
+    volumes:
+      - ../hardware:/workspace/hardware
+      - ../contracts:/workspace/contracts
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 3g
+    pids_limit: 400
+    restart: "no"
+    networks: [egress]          # the first build downloads board packages; nothing else is reachable from here
+
 networks:
   ai_net: { internal: true }      # backends <-> guard only; no internet
   audit_net: { internal: true }   # everything -> collector; no internet
@@ -139,6 +174,7 @@ networks:
 volumes:
   guard_audit: {}
   master_audit: {}
+  console_spool: {}
 
 secrets:
   mdp_token:             { file: ./secrets/mdp_token }
@@ -153,3 +189,5 @@ secrets:
   anthropic_key:         { file: ./secrets/anthropic_key }
   viewer_token:          { file: ./secrets/viewer_token }
   client_console:        { file: ./secrets/client_console }
+  ingest_guard:          { file: ./secrets/ingest_guard }
+  ingest_console:        { file: ./secrets/ingest_console }

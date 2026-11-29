@@ -126,7 +126,7 @@ def run_local(name: str, args: dict) -> dict:
         allow = [str(a).strip() for a in (args.get("allow") or [])]
         team = str(args.get("team", "")).strip()
         errors = _validate(csv_text)
-        errors += [f"bad allow-list line: {a!r}" for a in allow if not ALLOW_RE.match(a)]
+        errors += [f"bad allow-list line: {a!r}" for a in allow if not ALLOW_RE.fullmatch(a)]
         if not team:
             errors.append("team is required")
         if errors:

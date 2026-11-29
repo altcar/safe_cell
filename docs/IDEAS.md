@@ -148,3 +148,51 @@ Symptom: boards print plenty of output, but the station times out on `pull_telem
 Change made (uncommitted): `TELEMETRY_JSON` set to `0` in `hardware/firmware/cell_uno/cell_uno.ino` and `cell_ble/cell_ble.ino`. Events stay JSON. All three sketches compile (`make build-all`).
 
 To apply: flash both boards (`make flash-uno UNO_PORT=/dev/ttyACM0`, `make flash-ble ESP32_PORT=...` on a Linux host), reconnect them on the station (a stuck "already pending" clears on reconnect), then watch the console Live tab. Quick board check: open the UNO serial monitor at 38400, type `distance_cm`; expect `telemetry:distance_cm:<number>` then `ACK: distance_cm` within a second.
+
+### 8b. Follow-up (02:05 UTC): `SerialException: device reports readiness to read but returned no data`
+
+- **Cause:** a stale serial session. The UNO was reset or re-enumerated (most likely reflashed around 01:14 UTC); `/dev/ttyACM0` came back with the same name and serial number, but the MDP still held the old port handle. Every read then timed out and every command failed with that error. The UNO was physically present the whole time.
+- **Fix:** disconnect and reconnect the board on the station (`disconnect_device`, then `connect_device usb_serial /dev/ttyACM0`). After that the identity handshake worked and `run_led_on` / `run_led_off` went through the full dispatched, succeeded, acknowledged sequence (correlation ids `68243428a88c427b`, `80db59c9d9db4c2b`).
+- **Rule of thumb:** after reflashing or re-plugging ANY board, reconnect it on the station before testing.
+- **Correction to section 8:** the JSON change was not the only explanation for the 01:14 failure; the stale port explains it as well. Still open: after the reconnect, commands and `ACK:` lines (plain text) work, but `pull_telemetry` still times out. That fits the board running the JSON-telemetry build, and it is consistent with the docs (only plain `telemetry:<name>:<value>` is documented). Test: flash the `TELEMETRY_JSON 0` build, reconnect, and pull `guard_closed`. If the UNO serial monitor shows `{"type":"telemetry"...}` lines, the flashed build is the JSON one.
+- "Multiple access on port": also make sure nobody has a serial monitor open on the same port on the station.
+
+### 8c. Probe results from the real UNO (02:50 UTC, board on a Mac at /dev/cu.usbmodem21401)
+
+| Measured | Result |
+| --- | --- |
+| Latency to first reading | `distance_cm` 51 to 55 ms, `guard_closed` 54 to 55 ms (the MDP waits ~5000 ms) |
+| Format of every reading | **JSON**: `{"type":"telemetry","name":"distance_cm","value":8}` |
+| ACK lines | Plain text, arrive instantly |
+| Distance sensor | Works: reads 7 to 8 cm (an object is in the zone) |
+| `DEVICE_ID` handshake | Plain text, works |
+
+Conclusions:
+- "Sensors too slow for the MDP window": **refuted** (about 100 times faster than needed).
+- The flashed UNO build is the JSON-telemetry one. This matches the symptom exactly: commands and plain `ACK:` lines work, `pull_telemetry` times out. The MDP docs only show plain `telemetry:<name>:<value>`. Strong, not yet proven: the proof is flashing the plain build and seeing `pull_telemetry` succeed.
+- Fix: flash `TELEMETRY_JSON 0` (already set and compiled in `hardware/firmware/cell_uno/cell_uno.ino`), then re-run the probe (expect `OK`), then plug the board back into the station and reconnect it there.
+- Still open after that: the stuck `telemetry pull already pending` keys for `distance_cm`, `temp_c`, `humidity_pct` (the ESP32's DHT11 sends no value when it reads NaN).
+
+### 8d. UNO flashed with the plain-text build (03:05 UTC)
+
+- Compiled in the Docker toolchain (the Mac's AVR compiler needs Rosetta), uploaded with Homebrew `avrdude`, 10,500 bytes verified. Old firmware backed up to `hardware/.build_uno/backup_before.hex` (gitignored).
+- Probe after flashing: plain `telemetry:<name>:<value>` for both readings, 51 to 55 ms, ACKs present, verdict OK. Distance read 218 to 220 cm (earlier 7 to 8 cm: something had been in front of the sensor).
+- The Mac-attached UNO has USB serial `75135333636351D0E060`, identical to the station's UNO, so it is the same board: it was taken off the station Pi. The station's scan no longer lists any Arduino port, and the MDP's `press_cell` session is dead until the board is plugged back in and reconnected.
+- Still to prove: with the board back on the station and reconnected, `pull_telemetry` for `guard_closed` and `distance_cm` should succeed. That is the real test that the JSON format was the cause.
+
+### 8e. Is the ESP32 (Bluetooth) slow? Measured (03:45 UTC)
+
+36 real `conveyor_line` commands, timestamps from the MDP's own audit trail:
+
+| | Result |
+| --- | --- |
+| Acknowledged | 17: dispatch to ACK min 54 ms, median 73 ms, mean 78 ms, max 179 ms |
+| Failed | 19: each failed within 0.6 to 1.0 ms of dispatch, all with `BleakError: Service Discovery has not been performed yet` |
+
+Conclusion: not slow, but unreliable at times. About half of the commands in that window failed instantly because the station's Bluetooth link was not ready; the board never received them. Right after the guard change, 4 of 4 real commands (`andon_yellow`, `andon_green`, `andon_red`, `conveyor_stop`) were acknowledged first try, so the failures vary with time (reconnects, interference from ~90 other Bluetooth devices nearby, or sessions being re-established while people were testing). Not yet known which.
+
+Not recommended: a "static server" to hide delay. Commands must be live, a cache of readings only shows old values (the MDP judges freshness itself), and talking to the ESP32 around the MDP does not count for the challenge. A display-only cache already exists on the console's Live tab.
+
+Wi-Fi switch: would still leave only two adapters (USB and Wi-Fi) with one ESP32, and the docs say Wi-Fi is untested on the event network. Open question for a mentor: does one ESP32 offering both Bluetooth and Wi-Fi (two device ids) count as two adapters?
+
+Done instead: the console and guard report the real outcome (acknowledged or failed, with reason) and retry once on the instant Bluetooth error.

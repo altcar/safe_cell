@@ -140,7 +140,7 @@ def evaluate(csv_text: str, allow: list[str], baseline: dict[str, dict]) -> dict
 
     for row in rows:
         dev, raw = row["device_id"], row["raw"]
-        if not DEVICE_RE.match(dev):
+        if not DEVICE_RE.fullmatch(dev):
             reject.append(f"invalid device_id {dev!r}")
             continue
         for col in ("sequence", "issuer", "signature"):
@@ -162,7 +162,7 @@ def evaluate(csv_text: str, allow: list[str], baseline: dict[str, dict]) -> dict
     for line in allow[:MAX_ALLOW]:
         adapter, _, addr = str(line).partition("=")
         rx = ALLOW_RES.get(adapter)
-        if rx is None or not rx.match(addr):
+        if rx is None or not rx.fullmatch(addr):
             reject.append(f"bad allow-list entry {line!r}")
 
     return _result(reject, review, [r["device_id"] for r in rows])
