@@ -1,0 +1,14 @@
+.git
+.gitignore
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.env
+**/.env.*
+software/secrets
+software/mock_mdp
+**/.DS_Store
+hardware/firmware
+hardware/uno_servo_check
+hardware/esp32_*
+docs

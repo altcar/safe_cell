@@ -1,0 +1,69 @@
+{
+  "version": "3.4.2",
+  "timestamp": "2026-11-29T00:09:07.421367+00:00",
+  "draft_id": "f1489963348e4a5a9ae395a0ee462844",
+  "status": "DISABLED_REVIEW_DRAFT",
+  "enabled": false,
+  "registered": false,
+  "server_validated": false,
+  "ready_for_deployment": false,
+  "candidate_rule": {
+    "description": "SafeCell USB and BLE interlock candidate",
+    "enabled": false,
+    "when": {
+      "op": "any",
+      "items": [
+        {
+          "telemetry": {
+            "device_id": "press_cell",
+            "name": "distance_cm",
+            "op": "<=",
+            "value": 50,
+            "interval_ms": 500
+          }
+        },
+        {
+          "telemetry": {
+            "device_id": "press_cell",
+            "name": "guard_closed",
+            "op": "==",
+            "value": 0,
+            "interval_ms": 500
+          }
+        }
+      ]
+    },
+    "execution": {
+      "mode": "once",
+      "on_conflict": "skip"
+    },
+    "on_start": [
+      {
+        "invoke": "press_cell.usb_serial.press_stop"
+      },
+      {
+        "invoke": "conveyor_line.ble.conveyor_stop"
+      }
+    ],
+    "on_stop": []
+  },
+  "blockers": [
+    "press_cell: contract response unverified.",
+    "BLE address not independently matched.",
+    "conveyor_line: contract response unverified.",
+    "Broker-side schema validation required.",
+    "Rule registration is not verified.",
+    "Physical stop acknowledgements are not verified.",
+    "Stale telemetry enforcement is not implemented.",
+    "Emergency stop and restart interlocks require independent hardware validation."
+  ],
+  "draft_file": "rulebooks/interlock_draft_f1489963348e.json",
+  "evidence": {
+    "inventory": "logs/v3/20261129_000903_12875b4276.json",
+    "schema": "logs/v3/20261129_000905_afbafdda2a.json",
+    "contracts": {
+      "press_cell": "logs/v3/20261129_000906_42683397c9.json",
+      "conveyor_line": "logs/v3/20261129_000907_9251368bdc.json"
+    }
+  }
+}

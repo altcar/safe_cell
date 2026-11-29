@@ -1,0 +1,350 @@
+{
+  "invocation_format": "<device_id>.<adapter>.<interface>[:args]",
+  "rule": {
+    "description": "string (optional)",
+    "enabled": "boolean (optional, default true)",
+    "when": "<trigger_expr>",
+    "stop_when": "<trigger_expr>",
+    "execution": {
+      "mode": "once | loop",
+      "on_conflict": "skip | retry | queue | {\"policy\": \"retry\", \"retries\": 3, \"interval_ms\": 1000} | {\"policy\": \"queue\", \"max_wait_ms\": 60000}",
+      "on_start": [
+        {
+          "invoke": "<device>.<adapter>.<interface>"
+        },
+        {
+          "wait": 200
+        },
+        {
+          "wait_until": {
+            "delay_ms": 120000
+          }
+        },
+        {
+          "wait_until": {
+            "time": {
+              "hour": 19,
+              "minute": 0,
+              "second": 0
+            }
+          }
+        },
+        {
+          "if": "<condition>",
+          "then": [
+            {
+              "invoke": "<device>.<adapter>.<interface>"
+            }
+          ],
+          "else": [
+            {
+              "invoke": "<device>.<adapter>.<interface>"
+            }
+          ]
+        },
+        {
+          "if_time": {
+            "hour": 22,
+            "minute": 30
+          },
+          "then": [
+            {
+              "invoke": "<device>.<adapter>.<interface>"
+            }
+          ],
+          "else": [
+            {
+              "invoke": "<device>.<adapter>.<interface>"
+            }
+          ]
+        },
+        {
+          "watch": [
+            {
+              "when": "<trigger_expr>",
+              "then": [
+                {
+                  "invoke": "<device>.<adapter>.<interface>"
+                }
+              ],
+              "priority": 0,
+              "cooldown_ms": 0,
+              "once": false,
+              "repeat": {
+                "while": "<trigger_expr>",
+                "steps": [
+                  {
+                    "invoke": "<device>.<adapter>.<interface>"
+                  },
+                  {
+                    "wait": 200
+                  }
+                ],
+                "interval_ms": 0
+              }
+            }
+          ]
+        }
+      ],
+      "on_stop": [
+        {
+          "if": "<condition>",
+          "then": [
+            {
+              "invoke": "<device>.<adapter>.<interface>"
+            }
+          ],
+          "else": [
+            {
+              "invoke": "<device>.<adapter>.<interface>"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "trigger_expr": {
+    "one_of": [
+      {
+        "op": "any | all | seq | not",
+        "items": [
+          "<trigger_expr>",
+          "..."
+        ]
+      },
+      {
+        "input": {
+          "patterns": [
+            "keyword:go",
+            "number"
+          ]
+        }
+      },
+      {
+        "telemetry": {
+          "device_id": "string",
+          "name": "string",
+          "op": "> | >= | < | <= | == | !=",
+          "value": "any",
+          "interval_ms": "int?"
+        }
+      },
+      {
+        "event": {
+          "device_id": "string",
+          "name": "string",
+          "value": "any?",
+          "count": "int?",
+          "within_ms": "int?",
+          "window_ms": "int?",
+          "state": "bool?"
+        }
+      },
+      {
+        "time": {
+          "after_ms": "int >= 0"
+        }
+      },
+      {
+        "time": {
+          "at": {
+            "hour": "0\u201323",
+            "minute": "0\u201359",
+            "second": "0\u201359 (optional)"
+          }
+        }
+      }
+    ]
+  },
+  "condition": {
+    "one_of": [
+      {
+        "telemetry": {
+          "device_id": "string",
+          "telemetry": "string",
+          "op": "> | >= | < | <= | == | !=",
+          "value": "number | string | boolean"
+        }
+      },
+      {
+        "all": [
+          "<condition>",
+          "<condition>",
+          "..."
+        ]
+      },
+      {
+        "any": [
+          "<condition>",
+          "<condition>",
+          "..."
+        ]
+      },
+      {
+        "not": "<condition>"
+      }
+    ]
+  },
+  "execution_time": {
+    "wait_until": {
+      "one_of": [
+        {
+          "delay_ms": "int >= 0"
+        },
+        {
+          "time": {
+            "hour": "0\u201323",
+            "minute": "0\u201359",
+            "second": "0\u201359 (optional)"
+          }
+        }
+      ]
+    },
+    "if_time": {
+      "time": {
+        "hour": "0\u201323",
+        "minute": "0\u201359",
+        "second": "0\u201359 (optional)"
+      }
+    }
+  },
+  "examples": {
+    "input_simple": {
+      "when": {
+        "input": {
+          "patterns": [
+            "keyword:go"
+          ]
+        }
+      },
+      "execution": {
+        "mode": "once",
+        "on_start": [
+          {
+            "invoke": "led_node.ble.on"
+          }
+        ],
+        "on_stop": []
+      }
+    },
+    "input_and_telemetry": {
+      "when": {
+        "op": "all",
+        "items": [
+          {
+            "input": {
+              "patterns": [
+                "keyword:go"
+              ]
+            }
+          },
+          {
+            "telemetry": {
+              "device_id": "env_sensor",
+              "name": "temperature",
+              "op": ">=",
+              "value": 15
+            }
+          }
+        ]
+      },
+      "execution": {
+        "mode": "once",
+        "on_start": [
+          {
+            "invoke": "window_node.usb.close"
+          }
+        ],
+        "on_stop": []
+      }
+    },
+    "start_stop": {
+      "when": {
+        "input": {
+          "patterns": [
+            "keyword:start"
+          ]
+        }
+      },
+      "stop_when": {
+        "input": {
+          "patterns": [
+            "keyword:stop"
+          ]
+        }
+      },
+      "execution": {
+        "mode": "loop",
+        "on_start": [
+          {
+            "invoke": "motor_node.usb.run"
+          }
+        ],
+        "on_stop": [
+          {
+            "invoke": "motor_node.usb.stop"
+          }
+        ]
+      }
+    },
+    "event_then_conditional": {
+      "when": {
+        "event": {
+          "device_id": "buzzer_node_v1",
+          "name": "button1",
+          "value": 1
+        }
+      },
+      "execution": {
+        "mode": "once",
+        "on_start": [
+          {
+            "if": {
+              "telemetry": {
+                "device_id": "env_sensor",
+                "telemetry": "temperature",
+                "op": ">",
+                "value": 12
+              }
+            },
+            "then": [
+              {
+                "invoke": "led_node.ble.red"
+              }
+            ],
+            "else": [
+              {
+                "invoke": "led_node.ble.green"
+              }
+            ]
+          }
+        ],
+        "on_stop": []
+      }
+    }
+  },
+  "notes": [
+    "when supports multi-trigger composition (any/all)",
+    "seq is limited to input atoms only",
+    "stop_when is optional and uses the same grammar",
+    "Time inside execution is NOT a trigger",
+    "Conditions are evaluated only during execution",
+    "Execution steps are sequential",
+    "Every step must be an object (e.g., {\"wait\": 200}); bare numbers are invalid",
+    "repeat.steps uses the same step objects as on_start/on_stop",
+    "Loop mode requires at least one wait, wait_until, or watch in on_start",
+    "on_stop always executes once and never loops",
+    "watch priority is a number; higher priority watches preempt lower priority watches and cancel their in-flight tasks",
+    "Timing fields (wait, delay_ms, interval_ms, cooldown_ms, within_ms, window_ms) accept int or float values",
+    "All telemetry/event subscriptions owned by a rule MUST be released on stop/remove",
+    "Invocation format remains <device_id>.<adapter>.<interface>[:args]"
+  ],
+  "legacy_v1": {
+    "note": "Old trigger schema still supported for compatibility.",
+    "trigger": {
+      "type": "input | telemetry | time | start_stop",
+      "form": "varies",
+      "spec": "varies"
+    }
+  }
+}

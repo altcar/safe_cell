@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Safe Cell Console</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header>
+    <h1>Safe Cell <span>console</span></h1>
+    <div id="chips" aria-live="polite"></div>
+  </header>
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" id="t-live" aria-selected="true" data-tab="live">Live</button>
+    <button role="tab" id="t-run" aria-selected="false" data-tab="run">Run</button>
+    <button role="tab" id="t-audit" aria-selected="false" data-tab="audit">Audit</button>
+  </nav>
+
+  <main id="tab-live" class="tab" role="tabpanel" aria-labelledby="t-live">
+    <div id="zone" class="zone unknown" aria-live="polite">
+      <div class="zone-label" id="zone-label">UNKNOWN</div>
+      <div class="zone-why" id="zone-why">waiting for data</div>
+    </div>
+    <p class="note">Display only. This page cannot stop or start anything: the MDP enforces the limits. An unreadable or stale sensor is shown as UNKNOWN, never CLEAR.</p>
+    <p id="live-err" class="note bad-text" hidden></p>
+    <div id="devices" class="devices"></div>
+  </main>
+
+  <main id="tab-run" class="tab" role="tabpanel" aria-labelledby="t-run" hidden>
+    <p class="note">Read-only and dry-run. Nothing typed here is ever sent to a device: <code>simulate</code> asks the MDP what it <em>would</em> do.</p>
+    <form id="cmd-form" class="runbar" autocomplete="off">
+      <input id="cmd" type="text" spellcheck="false" placeholder="/simulate press_cell.usb_serial.press_set:150    (try /help)" aria-label="Command">
+      <button type="submit">Run</button>
+    </form>
+    <div class="runbar">
+      <select id="tool" aria-label="Tool"></select>
+      <span id="tool-args" class="args"></span>
+      <button id="tool-run" type="button">Run tool</button>
+    </div>
+    <div class="quick" id="quick" aria-label="Quick dry runs"></div>
+    <div id="out" class="out"></div>
+  </main>
+
+  <div id="tab-audit" class="tab" role="tabpanel" aria-labelledby="t-audit" hidden>
+
+  <section class="controls" aria-label="Filters">
+    <input id="q" type="search" placeholder="Search event, device, correlation id, text" aria-label="Search">
+    <select id="source" aria-label="Source"><option value="">All sources</option></select>
+    <select id="group" aria-label="Event group">
+      <option value="">All events</option>
+      <option value="mdp:actuation">Commands (actuation)</option>
+      <option value="mdp:approval">Approvals</option>
+      <option value="mdp:rule">Rules</option>
+      <option value="mdp:device">Devices</option>
+      <option value="mdp:rulebook">Rulebooks</option>
+      <option value="mdp:integrity">Station integrity</option>
+      <option value="station:">Reachability</option>
+      <option value="rulebook_">Rulebook guard</option>
+    </select>
+    <select id="severity" aria-label="Severity">
+      <option value="">Any status</option>
+      <option value="bad">Problems and refusals only</option>
+    </select>
+    <button id="pause" type="button">Pause</button>
+  </section>
+
+  <section class="claims" aria-label="Claims list">
+    <strong>Claims list</strong>
+    <span class="hint">Tick rows, pick the requirement, then download. Format: requirement, shows, correlation_id, what happened.</span>
+    <select id="requirement" aria-label="Requirement">
+      <option>Core 1 Three adapters</option>
+      <option selected>Core 2 Safe limits</option>
+      <option>Core 3 Human approval</option>
+      <option>Core 4 Interlock</option>
+      <option>Optional: Lost connection</option>
+      <option>Optional: Stale data</option>
+      <option>Optional: Emergency stop</option>
+      <option>Optional: Multi-step automation</option>
+      <option>Optional: Time window</option>
+      <option>Optional: Dry run</option>
+      <option>Optional: Two agents</option>
+    </select>
+    <select id="shows" aria-label="Shows">
+      <option>working</option>
+      <option>refusing</option>
+      <option>failing safe</option>
+    </select>
+    <button id="claims-csv" type="button">Download claims CSV (<span id="picked">0</span>)</button>
+    <button id="all-csv" type="button">Download view as CSV</button>
+  </section>
+
+  <p id="count" class="count"></p>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr><th></th><th>Time (UTC)</th><th>Source</th><th>Event</th><th>Device</th><th>Correlation id</th><th>Status</th><th>What happened</th></tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <p class="foot">Read-only. Station text is shown as plain text. Click a correlation id to copy it.</p>
+  </div>
+  <script src="/app.js"></script>
+  <script src="/live.js"></script>
+  <script src="/run.js"></script>
+</body>
+</html>

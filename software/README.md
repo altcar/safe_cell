@@ -151,3 +151,34 @@ Draft checks beyond the generator's validator: `sequence`, `issuer` and `signatu
 - **Not yet built:** Dockerfile and compose, audit logger, guard proxy, mock MDP, dashboard.
 - The backend chat loops have not been run against a real model yet.
 - This is a hackathon prototype, not a certified industrial safety controller.
+
+---
+
+## 8. Docker
+
+Runs on any Docker engine (Colima or Docker Desktop). One image (`safe-cell:dev`, `python:3.12-slim` pinned by digest, non-root uid 10001) serves every service.
+
+| Service | Role | Host port |
+| --- | --- | --- |
+| `guard` | Only holder of the MDP token. Allowlisted tools, per-client keys, rate limit, hash-chained audit, `rulebook_propose`, human approver endpoints | `127.0.0.1:9010` |
+| `collector` | Master audit: our services' events plus the station's `/api/activity`, in one hash-chained log | `127.0.0.1:9200` |
+| `audit-viewer` (the web console) | Tabs: **Live** telemetry from one cached poller with a CLEAR/OCCUPIED/UNKNOWN zone banner, **Run** an MCP-style read-only and dry-run tool runner, **Audit** with claims CSV export. Cannot send device commands. Browser login: user `admin`, password = `secrets/viewer_token` | `127.0.0.1:9300` |
+| `backend-claude` (profile `claude`) | Claude AI service, talks only to the guard | `127.0.0.1:8000` |
+| `backend-qwen` (profile `qwen`) | Qwen AI service (Ollama on the host), talks only to the guard | `127.0.0.1:8001` |
+
+```bash
+cd software
+make secrets            # one random key per role into secrets/ (never overwrites; prints names only)
+echo -n '<desk token>' > secrets/mdp_token      # the MDP token comes from the desk
+make up                 # guard + collector (add audit-viewer with: docker compose up -d audit-viewer)
+make up-claude          # + Claude backend (put your key in secrets/anthropic_key first)
+make up-qwen            # + Qwen backend (Ollama running on the host)
+make ps / make logs / make down / make test
+```
+
+- **Keys.** Every container sees only its own Docker secrets (`/run/secrets/*`, loaded into env at start by `docker-entrypoint.sh`). `make rotate` replaces all generated keys. The MDP token expires in about 12 hours: replace `secrets/mdp_token` and `docker compose restart guard`. The guard warns at `/status` when under 1 hour is left.
+- **Hardening.** Non-root, read-only root filesystem, all Linux capabilities dropped, `no-new-privileges`, memory and process limits. `ai_net` and `audit_net` are internal networks with no internet; only `egress` reaches the station.
+- **Reading the audit.** `curl -H "Authorization: Bearer $(cat secrets/viewer_token)" http://127.0.0.1:9200/events?limit=50`, and `/verify` checks the chain.
+- **Approving a held rulebook.** `curl -H "Authorization: Bearer $(cat secrets/approver_token)" http://127.0.0.1:9010/rulebook/pending`, then `POST /rulebook/approve` with `{"id": "<id>"}`. `RULEBOOK_SUBMIT_MODE=auto` lets approved proposals submit without a human.
+- **Failure behaviour.** Stopping the collector leaves the guard serving; a crashed container restarts itself (`docker kill` counts as a manual stop and does not restart).
+- Port 9000 on this Mac is already used by another project, hence 9010.

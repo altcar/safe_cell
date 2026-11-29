@@ -35,7 +35,7 @@ static const char *DEVICE_ID = "conveyor_line";
 #define LED_PIN 38  // 38 on ESP32-S3 v1.1, 48 on v1.0
 #define DHT_PIN 15
 #define DHT_TYPE DHT11
-#define TELEMETRY_JSON 1  // 1 = JSON {"type":"telemetry",...}, 0 = MDP plain text telemetry:<name>:<val>
+#define TELEMETRY_JSON 0  // 0 = MDP docs format: plain text telemetry:<name>:<value> (only EVENTS are JSON). 1 = JSON telemetry: NOT documented as accepted by MDP, readings timed out on the station
 // ----------------------------------------------
 
 #include <Adafruit_NeoPixel.h>

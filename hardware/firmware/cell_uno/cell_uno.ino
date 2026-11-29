@@ -39,7 +39,7 @@
 static const char DEVICE_ID[] = "press_cell";
 #define USE_LCD 1
 #define GUARD_CLOSED_LEVEL LOW
-#define TELEMETRY_JSON 1  // 1 = JSON {"type":"telemetry",...}, 0 = MDP plain text telemetry:<name>:<val>
+#define TELEMETRY_JSON 0  // 0 = MDP docs format: plain text telemetry:<name>:<value> (only EVENTS are JSON). 1 = JSON telemetry: NOT documented as accepted by MDP, readings timed out on the station
 
 const int BUTTON_PIN = 2;
 const int TILT_PIN = 3;

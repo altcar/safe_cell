@@ -50,6 +50,7 @@ class MDPClient:
         self.timeout = timeout
         self._token = _load_token(token_file)
         self._session: str | None = None
+        self._connected = False
         self._ids = 0
 
     # -- token ---------------------------------------------------------
@@ -107,6 +108,7 @@ class MDPClient:
     # -- session -------------------------------------------------------
     def connect(self) -> dict:
         self._session = None
+        self._connected = False
         body = {
             "jsonrpc": "2.0",
             "id": 0,
@@ -118,21 +120,21 @@ class MDPClient:
             },
         }
         reply, hdrs = self._post(body, with_session=False)
+        # Stateful servers (the station) return a session id; stateless ones (the guard) do not.
         self._session = hdrs.get("mcp-session-id")
-        if not self._session:
-            raise MDPError("MDP did not return a session id")
         self._post({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        self._connected = True
         return reply.get("result", {})
 
     # -- public API ----------------------------------------------------
     def list_tools(self) -> list[dict]:
-        if not self._session:
+        if not self._connected:
             self.connect()
         return self._rpc("tools/list").get("tools", [])
 
     def call(self, tool: str, arguments: dict | None = None):
         """Call an MDP tool; returns parsed JSON when possible, else text."""
-        if not self._session:
+        if not self._connected:
             self.connect()
         try:
             result = self._rpc("tools/call", {"name": tool, "arguments": arguments or {}})

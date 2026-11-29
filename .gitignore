@@ -7,3 +7,5 @@ software/secrets/
 __pycache__/
 *.pyc
 
+software/mock_mdp/
+logs/
