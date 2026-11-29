@@ -22,7 +22,8 @@
     andon_green / andon_yellow / red   -> Andon RGB Green/Yellow/Red, ACK
     set_indicator_color:r,g,b          -> custom RGB (Path B limit test), ACK
     set_indicator_off                  -> RGB off (safe state), ACK
-    temp_c / humidity_pct              -> telemetry:<name>:<val> + ACK
+    temp_c / humidity_pct              -> JSON {"type":"telemetry","name":"...","value":<val>}
+                                          (or telemetry:<name>:<val> if TELEMETRY_JSON=0) + ACK
     lease_start:<ms>:<max_run>:<safe>  -> arm lease fail-safe, ACK
     lease_renew:<safe>                 -> refresh lease timer, ACK
     lease_end:<safe>                   -> disarm lease cleanly, ACK
@@ -34,6 +35,7 @@ static const char *DEVICE_ID = "conveyor_line";
 #define LED_PIN 38  // 38 on ESP32-S3 v1.1, 48 on v1.0
 #define DHT_PIN 15
 #define DHT_TYPE DHT11
+#define TELEMETRY_JSON 1  // 1 = JSON {"type":"telemetry",...}, 0 = MDP plain text telemetry:<name>:<val>
 // ----------------------------------------------
 
 #include <Adafruit_NeoPixel.h>
@@ -196,9 +198,15 @@ void sendTelemetry(bool sendTemp, bool sendHum) {
     return;
   }
 
-  char buf[48];
-  if (sendTemp && !isnan(cachedTempC)) {
+  char buf[96];
+  if (sendTemp && isfinite(cachedTempC)) {
+#if TELEMETRY_JSON
+    snprintf(buf, sizeof(buf),
+             "{\"type\":\"telemetry\",\"name\":\"temp_c\",\"value\":%.1f}",
+             cachedTempC);
+#else
     snprintf(buf, sizeof(buf), "telemetry:temp_c:%.1f", cachedTempC);
+#endif
     sendLine(String(buf));
     Serial.println(buf);
     if (cachedTempC >= OVERHEAT_SHUTOFF_C) {
@@ -207,8 +215,14 @@ void sendTelemetry(bool sendTemp, bool sendHum) {
       Serial.println("EMERGENCY: Overheat shutoff triggered");
     }
   }
-  if (sendHum && !isnan(cachedHum)) {
+  if (sendHum && isfinite(cachedHum)) {
+#if TELEMETRY_JSON
+    snprintf(buf, sizeof(buf),
+             "{\"type\":\"telemetry\",\"name\":\"humidity_pct\",\"value\":%.1f}",
+             cachedHum);
+#else
     snprintf(buf, sizeof(buf), "telemetry:humidity_pct:%.1f", cachedHum);
+#endif
     sendLine(String(buf));
     Serial.println(buf);
   }

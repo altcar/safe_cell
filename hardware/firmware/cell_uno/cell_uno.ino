@@ -29,14 +29,17 @@
     run_led_on/off     -> red LED on pin 7, ACK: <cmd>
     alarm_beep:<ms>    -> buzzer beep (firmware cap 5000 ms), ACK: <cmd>
     lcd_status:<0-5>   -> set LCD status code (0..5), ACK: <cmd>
-    distance_cm        -> telemetry:distance_cm:<val> + ACK: distance_cm
-    guard_closed       -> telemetry:guard_closed:<1|0> + ACK: guard_closed
+    distance_cm        -> JSON {"type":"telemetry","name":"distance_cm","value":<val>}
+                          (or telemetry:distance_cm:<val> if TELEMETRY_JSON=0) + ACK: distance_cm
+    guard_closed       -> JSON {"type":"telemetry","name":"guard_closed","value":<1|0>}
+                          (or telemetry:guard_closed:<1|0> if TELEMETRY_JSON=0) + ACK: guard_closed
 */
 
 // ---------------- CHANGE THESE ----------------
 static const char DEVICE_ID[] = "press_cell";
 #define USE_LCD 1
 #define GUARD_CLOSED_LEVEL LOW
+#define TELEMETRY_JSON 1  // 1 = JSON {"type":"telemetry",...}, 0 = MDP plain text telemetry:<name>:<val>
 
 const int BUTTON_PIN = 2;
 const int TILT_PIN = 3;
@@ -114,16 +117,29 @@ long readDistanceCm() {
   return echo ? (long)(echo / 58UL) : 0;
 }
 
+void sendTelemetryInt(const char *name, long value) {
+#if TELEMETRY_JSON
+  Serial.print(F("{\"type\":\"telemetry\",\"name\":\""));
+  Serial.print(name);
+  Serial.print(F("\",\"value\":"));
+  Serial.print(value);
+  Serial.println(F("}"));
+#else
+  Serial.print(F("telemetry:"));
+  Serial.print(name);
+  Serial.print(':');
+  Serial.println(value);
+#endif
+}
+
 void sendDistance() {
   lastDistanceCm = readDistanceCm();
-  Serial.print(F("telemetry:distance_cm:"));
-  Serial.println(lastDistanceCm);
+  sendTelemetryInt("distance_cm", lastDistanceCm);
 }
 
 void sendGuardClosed() {
   lastGuardClosed = (stableTilt == GUARD_CLOSED_LEVEL);
-  Serial.print(F("telemetry:guard_closed:"));
-  Serial.println(lastGuardClosed ? 1 : 0);
+  sendTelemetryInt("guard_closed", lastGuardClosed ? 1 : 0);
 }
 
 void sendJsonEvent(const char *eventName, int value) {

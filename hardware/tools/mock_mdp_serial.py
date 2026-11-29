@@ -2,11 +2,31 @@
 """Local mock MDP serial client for testing press_cell (Arduino UNO) over USB serial."""
 
 import argparse
+import json
 import sys
 import threading
 import time
 
 import serial
+
+
+def is_telemetry_line(line: str, name: str | None = None) -> bool:
+    """Return True if line is plain-text or JSON telemetry (optionally matching name)."""
+    prefix = f"telemetry:{name}:" if name else "telemetry:"
+    if line.startswith(prefix):
+        return True
+    if not line.startswith("{"):
+        return False
+    try:
+        obj = json.loads(line)
+    except json.JSONDecodeError:
+        return False
+    return (
+        isinstance(obj, dict)
+        and obj.get("type") == "telemetry"
+        and "value" in obj
+        and (name is None or obj.get("name") == name)
+    )
 
 
 def read_until_match(ser: serial.Serial, expected_prefix: str, timeout: float) -> str:
@@ -23,6 +43,22 @@ def read_until_match(ser: serial.Serial, expected_prefix: str, timeout: float) -
         if line.startswith(expected_prefix):
             return line
     raise TimeoutError(f"Timed out waiting for prefix '{expected_prefix}'")
+
+
+def read_until_telemetry(ser: serial.Serial, name: str, timeout: float) -> str:
+    """Read lines until plain-text or JSON telemetry for name arrives."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        raw = ser.readline()
+        if not raw:
+            continue
+        line = raw.decode("utf-8", errors="replace").strip()
+        if not line:
+            continue
+        print(f"  <- {line}")
+        if is_telemetry_line(line, name):
+            return line
+    raise TimeoutError(f"Timed out waiting for telemetry '{name}'")
 
 
 def send_and_expect(
@@ -60,9 +96,9 @@ def run_smoke_test(ser: serial.Serial) -> None:
         send_and_expect(ser, cmd, expected)
         time.sleep(0.2)
 
-    print("[3/3] Waiting for periodic telemetry:distance_cm: and telemetry:guard_closed:...")
-    read_until_match(ser, "telemetry:distance_cm:", timeout=3.0)
-    read_until_match(ser, "telemetry:guard_closed:", timeout=3.0)
+    print("[3/3] Waiting for periodic distance_cm and guard_closed telemetry...")
+    read_until_telemetry(ser, "distance_cm", timeout=3.0)
+    read_until_telemetry(ser, "guard_closed", timeout=3.0)
     print("PASS: press_cell UNO serial protocol and telemetry verified.")
 
 
@@ -83,7 +119,7 @@ def run_interactive(ser: serial.Serial, show_telemetry: bool = False) -> None:
             line = raw.decode("utf-8", errors="replace").strip()
             if not line:
                 continue
-            if line.startswith("telemetry:"):
+            if is_telemetry_line(line):
                 with state_lock:
                     allow_once = time.monotonic() < show_once_until
                 if not telemetry_enabled.is_set() and not allow_once:
