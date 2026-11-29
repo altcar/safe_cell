@@ -89,8 +89,11 @@ bool lastGuardClosed = true;
 byte lcdCode = 0;  // 0=READY, 1=RUNNING, 2=ZONE, 3=GUARD, 4=E-STOP, 5=MDP HALT
 
 #if USE_LCD
+const unsigned long LCD_RESYNC_DELAY_MS = 300;
 char prevRow0[17] = "";
 char prevRow1[17] = "";
+bool lcdResyncPending = false;
+unsigned long lcdResyncStart = 0;
 #endif
 
 void setRunLed(bool on) {
@@ -208,17 +211,34 @@ void updateLcd() {
     strcpy(prevRow1, row1);
   }
 }
+
+void scheduleLcdResync(unsigned long now) {
+  lcdResyncPending = true;
+  lcdResyncStart = now;
+}
+
+void reinitLcd() {
+  lcd.begin(16, 2);
+  prevRow0[0] = '\0';
+  prevRow1[0] = '\0';
+  updateLcd();
+}
 #else
 void updateLcd() {}
+void scheduleLcdResync(unsigned long) {}
+void reinitLcd() {}
 #endif
 
 void movePressSafeStop(byte stopCode) {
-  pressAngle = 0;
-  servo.write(0);
+  if (pressAngle != 0) {
+    pressAngle = 0;
+    servo.write(0);
+  }
   setRunLed(false);
   noTone(BUZZER_PIN);
   lcdCode = stopCode;
   updateLcd();
+  scheduleLcdResync(millis());
 }
 
 void handle(const char *command) {
@@ -230,13 +250,19 @@ void handle(const char *command) {
   }
 
   if (argument(command, "press_set", value) && value >= 0 && value <= 180) {
-    pressAngle = (int)value;
-    servo.write(pressAngle);
+    if (pressAngle != (int)value) {
+      pressAngle = (int)value;
+      servo.write(pressAngle);
+      scheduleLcdResync(millis());
+    }
     if (lcdCode >= 2) lcdCode = (pressAngle > 0 || runLedOn) ? 1 : 0;
     updateLcd();
   } else if (strcmp(command, "press_retract") == 0) {
-    pressAngle = 0;
-    servo.write(0);
+    if (pressAngle != 0) {
+      pressAngle = 0;
+      servo.write(0);
+      scheduleLcdResync(millis());
+    }
     if (!runLedOn && lcdCode == 1) lcdCode = 0;
     updateLcd();
   } else if (strcmp(command, "press_stop") == 0) {
@@ -258,7 +284,11 @@ void handle(const char *command) {
   } else if (argument(command, "lcd_status", value) && value >= 0 &&
              value <= 5) {
     lcdCode = (byte)value;
-    updateLcd();
+    if (lcdCode == 0) {
+      reinitLcd();
+    } else {
+      updateLcd();
+    }
   } else if (strcmp(command, "distance_cm") == 0) {
     sendDistance();
     updateLcd();
@@ -345,7 +375,9 @@ void loop() {
     if (pressed) {
       movePressSafeStop(4);
     } else {
+      if (lcdCode == 4) lcdCode = 0;
       updateLcd();
+      scheduleLcdResync(now);
     }
     sendJsonEvent("estop", pressed);
   }
@@ -357,7 +389,9 @@ void loop() {
     if (!closed) {
       movePressSafeStop(3);
     } else {
+      if (lcdCode == 3) lcdCode = 0;
       updateLcd();
+      scheduleLcdResync(now);
     }
     sendJsonEvent("guard_door", closed ? 1 : 0);
     sendGuardClosed();
@@ -369,4 +403,11 @@ void loop() {
     sendGuardClosed();
     updateLcd();
   }
+
+#if USE_LCD
+  if (lcdResyncPending && (now - lcdResyncStart >= LCD_RESYNC_DELAY_MS)) {
+    lcdResyncPending = false;
+    reinitLcd();
+  }
+#endif
 }

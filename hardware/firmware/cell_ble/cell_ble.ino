@@ -50,6 +50,8 @@ static const char *DEVICE_ID = "conveyor_line";
 #define CHARACTERISTIC_UUID_TX "6e400003-b5a3-f393-e0a9-e50e24dcca9e"  // board -> MDP
 
 const unsigned long TELEMETRY_EVERY_MS = 2500;
+const unsigned long DHT_MIN_SAMPLE_MS = 2200;
+const unsigned long DHT_CACHE_MAX_AGE_MS = 8000;
 const float OVERHEAT_SHUTOFF_C = 50.0f;
 
 const int CMD_QUEUE_SIZE = 8;
@@ -74,11 +76,16 @@ unsigned long leaseMaxRunMs = 0;
 String leaseSafeCmd;
 
 unsigned long lastTelemetryAt = 0;
+unsigned long lastDhtSampleAt = 0;
+unsigned long lastDhtValidAt = 0;
+float cachedTempC = NAN;
+float cachedHum = NAN;
 
 void sendLine(const String &line) {
   if (!deviceConnected || !pTxCharacteristic) return;
   pTxCharacteristic->setValue(line.c_str());
   pTxCharacteristic->notify();
+  delay(30);  // Prevent back-to-back BLE notify() calls from overwriting TX
 }
 
 void setIndicator(uint8_t r, uint8_t g, uint8_t b) {
@@ -163,28 +170,47 @@ void checkLease() {
   }
 }
 
+void sampleDhtIfDue() {
+  unsigned long now = millis();
+  if (lastDhtSampleAt != 0 && (now - lastDhtSampleAt < DHT_MIN_SAMPLE_MS)) {
+    return;
+  }
+  lastDhtSampleAt = now;
+
+  float t = dht.readTemperature();
+  float h = dht.readHumidity();
+  if (isnan(t) && isnan(h)) {
+    Serial.printf("DHT11 read failed (NaN) on GPIO %d — check VCC/GND/DATA\n",
+                  DHT_PIN);
+    return;
+  }
+  if (!isnan(t)) cachedTempC = t;
+  if (!isnan(h)) cachedHum = h;
+  lastDhtValidAt = now;
+}
+
 void sendTelemetry(bool sendTemp, bool sendHum) {
+  sampleDhtIfDue();
+  if (lastDhtValidAt == 0 ||
+      (millis() - lastDhtValidAt > DHT_CACHE_MAX_AGE_MS)) {
+    return;
+  }
+
   char buf[48];
-  if (sendTemp) {
-    float tempC = dht.readTemperature();
-    if (!isnan(tempC)) {
-      snprintf(buf, sizeof(buf), "telemetry:temp_c:%.1f", tempC);
-      sendLine(String(buf));
-      Serial.println(buf);
-      if (tempC >= OVERHEAT_SHUTOFF_C) {
-        leaseActive = false;
-        setConveyorRunning(false);
-        Serial.println("EMERGENCY: Overheat shutoff triggered");
-      }
+  if (sendTemp && !isnan(cachedTempC)) {
+    snprintf(buf, sizeof(buf), "telemetry:temp_c:%.1f", cachedTempC);
+    sendLine(String(buf));
+    Serial.println(buf);
+    if (cachedTempC >= OVERHEAT_SHUTOFF_C) {
+      leaseActive = false;
+      setConveyorRunning(false);
+      Serial.println("EMERGENCY: Overheat shutoff triggered");
     }
   }
-  if (sendHum) {
-    float hum = dht.readHumidity();
-    if (!isnan(hum)) {
-      snprintf(buf, sizeof(buf), "telemetry:humidity_pct:%.1f", hum);
-      sendLine(String(buf));
-      Serial.println(buf);
-    }
+  if (sendHum && !isnan(cachedHum)) {
+    snprintf(buf, sizeof(buf), "telemetry:humidity_pct:%.1f", cachedHum);
+    sendLine(String(buf));
+    Serial.println(buf);
   }
 }
 
@@ -231,6 +257,7 @@ bool popCommand(String &out) {
 }
 
 void handle(const String &rx) {
+  Serial.printf("BLE RX: %s\n", rx.c_str());
   if (rx == "get_device_id") {
     sendLine(String("DEVICE_ID:") + DEVICE_ID);
     return;
