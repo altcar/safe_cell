@@ -24,9 +24,9 @@ CSV_HEADERS = [
 
 
 def build_rulebooks(prefix: str) -> list[dict]:
-    """Return rulebook definitions for UNO (press_cell USB), BLE ESP32 (conveyor_line), and Wi-Fi ESP32."""
+    """Return rulebook definitions for UNO (press_cell USB), conveyor ESP32 (Wi-Fi), and actuator ESP32 (Wi-Fi)."""
     uno_id = "press_cell" if prefix == "cell" else f"{prefix}_press_cell"
-    ble_id = "conveyor_line" if prefix == "cell" else f"{prefix}_conveyor_line"
+    conveyor_id = "conveyor_line" if prefix == "cell" else f"{prefix}_conveyor_line"
     return [
         {
             "device_id": uno_id,
@@ -128,9 +128,9 @@ def build_rulebooks(prefix: str) -> list[dict]:
             ],
         },
         {
-            "device_id": ble_id,
-            "device_name": "Safe Cell Conveyor & Andon Tower (ESP32 BLE + Lease)",
-            "model": ble_id,
+            "device_id": conveyor_id,
+            "device_name": "Safe Cell Conveyor & Andon Tower (ESP32 Wi-Fi + Lease)",
+            "model": conveyor_id,
             "manufacturer": "Safe Cell Hardware",
             "version": "0.1",
             "capabilities": [

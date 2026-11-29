@@ -6,9 +6,9 @@ Unified Telemetry & Rulebook
 Features:
     - Qwen 3.5 conversation
     - Verified MCP gateway
-    - USB Serial and BLE integration
+    - USB Serial and Wi-Fi integration
     - Hardware JSON recognition
-    - BLE connect / disconnect / reconnect
+    - Wi-Fi connect / disconnect / reconnect
     - Contract validation compatibility
     - Manual telemetry fault protection
     - Rulebook integration
@@ -50,11 +50,11 @@ VERSION = "3.5.0"
 PRESS = "press_cell"
 CONVEYOR = "conveyor_line"
 
-BLE_ADDRESS = "80:B5:4E:E8:B6:AD"
+WIFI_ADDRESS = "192.168.1.50:3333"
 
 MODEL = "qwen3.5:35b"
 
-BLE_READ_INTERVAL = 2.5
+WIFI_READ_INTERVAL = 2.5
 
 # Manual observations expire after this period
 # for the monitoring startup precheck.
@@ -84,8 +84,8 @@ DEVICES = {
         ]
     },
     CONVEYOR: {
-        "adapter": "ble",
-        "address": BLE_ADDRESS,
+        "adapter": "wifi",
+        "address": WIFI_ADDRESS,
         "telemetry": [
             "temp_c",
             "humidity_pct"
@@ -102,7 +102,7 @@ TELEMETRY_FAULTS = {}
 
 LAST_SUCCESS = {}
 
-LAST_BLE_READ = None
+LAST_WIFI_READ = None
 
 ORIGINAL_EXECUTE = core.execute_verified
 
@@ -221,16 +221,16 @@ def show_banner():
     table = key_value_table([
         ("Version", VERSION),
         ("Model", MODEL),
-        ("Architecture", "USB + BLE"),
+        ("Architecture", "USB + Wi-Fi"),
         ("Arduino", PRESS),
         ("ESP32", CONVEYOR),
-        ("ESP32 MAC", BLE_ADDRESS),
+        ("ESP32 address", WIFI_ADDRESS),
         ("AI conversation", "ENABLED"),
         ("Verified MCP", "ENABLED"),
         ("Hardware JSON", "SUPPORTED"),
         ("Rulebook", "V2.0 ENABLED"),
         ("Factory monitor", "AVAILABLE"),
-        ("BLE management", "ENABLED"),
+        ("Wi-Fi management", "ENABLED"),
         ("Manual fault protection", "ENABLED"),
         ("Physical actuation", "DISABLED")
     ])
@@ -489,7 +489,7 @@ async def execute_verified_v35(
     source="v35"
 ):
 
-    global LAST_BLE_READ
+    global LAST_WIFI_READ
 
     if tool != "pull_telemetry":
 
@@ -542,15 +542,15 @@ async def execute_verified_v35(
 
         if device_id == CONVEYOR:
 
-            if LAST_BLE_READ is not None:
+            if LAST_WIFI_READ is not None:
 
                 elapsed = (
                     time.monotonic()
-                    - LAST_BLE_READ
+                    - LAST_WIFI_READ
                 )
 
                 remaining = (
-                    BLE_READ_INTERVAL
+                    WIFI_READ_INTERVAL
                     - elapsed
                 )
 
@@ -571,7 +571,7 @@ async def execute_verified_v35(
 
             if device_id == CONVEYOR:
 
-                LAST_BLE_READ = (
+                LAST_WIFI_READ = (
                     time.monotonic()
                 )
 
@@ -1146,7 +1146,7 @@ def find_ble_device(devices):
 
     device = matches[0]
 
-    if device.get("adapter") != "ble":
+    if device.get("adapter") != "wifi":
 
         raise RuntimeError(
             "ESP32 adapter mismatch."
@@ -1156,7 +1156,7 @@ def find_ble_device(devices):
 
     if isinstance(address, str):
 
-        if address.upper() != BLE_ADDRESS.upper():
+        if address.upper() != WIFI_ADDRESS.upper():
 
             raise RuntimeError(
                 "ESP32 address mismatch."
@@ -1188,14 +1188,14 @@ async def ble_status():
     address_verified = (
         isinstance(address, str)
         and address.upper()
-            == BLE_ADDRESS.upper()
+            == WIFI_ADDRESS.upper()
     )
 
     report = {
         "version": VERSION,
         "timestamp": timestamp(),
         "device_id": CONVEYOR,
-        "expected_address": BLE_ADDRESS,
+        "expected_address": WIFI_ADDRESS,
         "status": (
             "BROKER_LISTED"
             if device else "NOT_LISTED"
@@ -1207,7 +1207,7 @@ async def ble_status():
 
     table = key_value_table([
         ("Device", CONVEYOR),
-        ("Expected address", BLE_ADDRESS),
+        ("Expected address", WIFI_ADDRESS),
         ("Status", report["status"]),
         (
             "MAC identity",
@@ -1227,7 +1227,7 @@ async def ble_status():
 
 
 # ============================================================
-# 09. BLE management
+# 09. Wi-Fi management
 # ============================================================
 
 async def ble_operation(operation):
@@ -1238,7 +1238,7 @@ async def ble_operation(operation):
     }:
 
         raise ValueError(
-            "Invalid BLE operation."
+            "Invalid Wi-Fi operation."
         )
 
     if monitor.active:
@@ -1251,9 +1251,9 @@ async def ble_operation(operation):
 
     console.print(
         Text(
-            f"BLE operation: {operation}\n"
+            f"Wi-Fi operation: {operation}\n"
             f"Device: {CONVEYOR}\n"
-            f"Address: {BLE_ADDRESS}\n\n"
+            f"Address: {WIFI_ADDRESS}\n\n"
             "Confirm device ownership, authorisation "
             "and a safely stopped hardware state.",
             style="yellow"
@@ -1294,7 +1294,7 @@ async def ble_operation(operation):
 
                         console.print(
                             "[yellow]Device already listed. "
-                            "Use /ble reconnect if authorised."
+                            "Use /wifi reconnect if authorised."
                             "[/yellow]"
                         )
 
@@ -1303,8 +1303,8 @@ async def ble_operation(operation):
                     tool = "connect_device"
 
                     arguments = {
-                        "adapter": "ble",
-                        "address": BLE_ADDRESS
+                        "adapter": "wifi",
+                        "address": WIFI_ADDRESS
                     }
 
                 else:
@@ -1360,7 +1360,7 @@ async def ble_operation(operation):
         "mode": "manual_ble_management",
         "operation": operation,
         "device_id": CONVEYOR,
-        "address": BLE_ADDRESS,
+        "address": WIFI_ADDRESS,
         "response": response,
         "broker_inventory_verified": verified,
         "physical_health_verified": False,
@@ -1370,14 +1370,14 @@ async def ble_operation(operation):
     if verified:
 
         console.print(
-            f"[green]BLE {operation}: "
+            f"[green]Wi-Fi {operation}: "
             "broker inventory verified.[/green]"
         )
 
     else:
 
         console.print(
-            f"[yellow]BLE {operation}: "
+            f"[yellow]Wi-Fi {operation}: "
             "not verified.[/yellow]"
         )
 
@@ -1606,7 +1606,7 @@ async def start_factory():
         show_panel(
             "MONITOR START INHIBITED",
             "\n".join(blockers)
-            + "\n\nRun /arduino test and /ble test first.",
+            + "\n\nRun /arduino test and /wifi test first.",
             "yellow"
         )
 
@@ -1766,17 +1766,17 @@ DEVICE DISCOVERY
   /capabilities press_cell
   /capabilities conveyor_line
 
-BLUETOOTH
+WI-FI
 
   Connect ESP32
-  /connect ble
-  /connect ble 80:B5:4E:E8:B6:AD
-  /ble status
-  /ble disconnect
-  /ble reconnect
-  /ble contract
-  /ble scan
-  /ble test
+  /connect wifi
+  /connect wifi 192.168.1.50:3333
+  /wifi status
+  /wifi disconnect
+  /wifi reconnect
+  /wifi contract
+  /wifi scan
+  /wifi test
 
 ARDUINO
 
@@ -1992,9 +1992,9 @@ async def terminal():
                     "connect esp32",
                     "connect bluetooth",
                     "connect ble",
-                    "/ble connect",
+                    "/wifi connect",
                     "/connect ble",
-                    f"/connect ble {BLE_ADDRESS.lower()}"
+                    f"/connect wifi {WIFI_ADDRESS.lower()}"
                 }:
 
                     connected = await ble_operation(
@@ -2017,7 +2017,7 @@ async def terminal():
 
                     continue
 
-                if command == "/ble disconnect":
+                if command == "/wifi disconnect":
 
                     disconnected = await ble_operation(
                         "disconnect"
@@ -2030,7 +2030,7 @@ async def terminal():
 
                     continue
 
-                if command == "/ble reconnect":
+                if command == "/wifi reconnect":
 
                     connected = await ble_reconnect()
 
@@ -2042,7 +2042,7 @@ async def terminal():
                     continue
 
                 if command in {
-                    "/ble status",
+                    "/wifi status",
                     "check esp32",
                     "check bluetooth"
                 }:
@@ -2051,13 +2051,13 @@ async def terminal():
 
                     continue
 
-                if command == "/ble contract":
+                if command == "/wifi contract":
 
                     message = (
                         f"/contract {CONVEYOR}"
                     )
 
-                elif command == "/ble scan":
+                elif command == "/wifi scan":
 
                     message = "/scan"
 
@@ -2073,7 +2073,7 @@ async def terminal():
 
                     continue
 
-                if command == "/ble test":
+                if command == "/wifi test":
 
                     last_report = await test_device(
                         CONVEYOR

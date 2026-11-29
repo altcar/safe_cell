@@ -40,7 +40,7 @@ CONVEYOR = "conveyor_line"
 
 STOP_RECOMMENDATIONS = [
     "press_cell.usb_serial.press_stop",
-    "conveyor_line.ble.conveyor_stop"
+    "conveyor_line.wifi.conveyor_stop"
 ]
 
 
@@ -97,8 +97,8 @@ DEVICES = {
     },
 
     CONVEYOR: {
-        "adapter": "ble",
-        "expected_address": "80:B5:4E:E8:B6:AD",
+        "adapter": "wifi",
+        "expected_address": "192.168.1.50:3333",
         "contract_version": "0.1",
         "contract_sequence": 12,
         "safe_state": "conveyor_stop",
@@ -505,7 +505,7 @@ def evaluate(snapshot, audit=True):
     elif state == "WARNING":
 
         recommendations = [
-            "conveyor_line.ble.andon_yellow"
+            "conveyor_line.wifi.andon_yellow"
         ]
 
         andon = "YELLOW_REQUESTED"
@@ -987,19 +987,19 @@ def self_test():
         ),
         (
             "operator",
-            "conveyor_line.ble.conveyor_start",
+            "conveyor_line.wifi.conveyor_start",
             "COMMUNICATION_FAILURE",
             "REFUSE"
         ),
         (
             "operator",
-            "conveyor_line.ble.conveyor_stop",
+            "conveyor_line.wifi.conveyor_stop",
             "COMMUNICATION_FAILURE",
             "SIMULATE_ONLY"
         ),
         (
             "operator",
-            "conveyor_line.ble.set_indicator_color:255,0,0",
+            "conveyor_line.wifi.set_indicator_color:255,0,0",
             "OBSERVATION_ONLY",
             "REFUSE"
         ),

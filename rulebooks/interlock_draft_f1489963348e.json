@@ -8,7 +8,7 @@
   "server_validated": false,
   "ready_for_deployment": false,
   "candidate_rule": {
-    "description": "SafeCell USB and BLE interlock candidate",
+    "description": "SafeCell USB and Wi-Fi interlock candidate",
     "enabled": false,
     "when": {
       "op": "any",
@@ -42,14 +42,14 @@
         "invoke": "press_cell.usb_serial.press_stop"
       },
       {
-        "invoke": "conveyor_line.ble.conveyor_stop"
+        "invoke": "conveyor_line.wifi.conveyor_stop"
       }
     ],
     "on_stop": []
   },
   "blockers": [
     "press_cell: contract response unverified.",
-    "BLE address not independently matched.",
+    "Wi-Fi address not independently matched.",
     "conveyor_line: contract response unverified.",
     "Broker-side schema validation required.",
     "Rule registration is not verified.",

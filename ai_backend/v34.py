@@ -43,9 +43,9 @@ from ai_backend import v33 as factory
 VERSION = "3.4.2"
 
 PRESS_ID = "press_cell"
-BLE_ID = "conveyor_line"
+WIFI_ID = "conveyor_line"
 
-BLE_ADDRESS = "80:B5:4E:E8:B6:AD"
+WIFI_ADDRESS = "192.168.1.50:3333"
 
 BLE_TELEMETRY = (
     "temp_c",
@@ -80,9 +80,9 @@ PROJECT_DEVICES = {
             "guard_closed"
         ]
     },
-    BLE_ID: {
+    WIFI_ID: {
         "name": "Conveyor Station",
-        "adapter": "ble",
+        "adapter": "wifi",
         "telemetry": [
             "temp_c",
             "humidity_pct"
@@ -519,7 +519,7 @@ def address_match(device):
 
     return (
         address.strip().upper()
-        == BLE_ADDRESS
+        == WIFI_ADDRESS
     )
 
 
@@ -572,13 +572,13 @@ async def check_ble_status():
         await live_inventory()
     )
 
-    device = inventory.get(BLE_ID)
+    device = inventory.get(WIFI_ID)
 
     data = {
         "version": VERSION,
         "timestamp": timestamp(),
-        "device_id": BLE_ID,
-        "expected_address": BLE_ADDRESS,
+        "device_id": WIFI_ID,
+        "expected_address": WIFI_ADDRESS,
         "observed_address": None,
         "address_match": None,
         "discovery_verified": verified,
@@ -608,7 +608,7 @@ async def check_ble_status():
         address_match(device)
     )
 
-    if device.get("adapter") != "ble":
+    if device.get("adapter") != "wifi":
 
         data["status"] = "ADAPTER_MISMATCH"
 
@@ -657,8 +657,8 @@ def show_ble_status(data):
     panel(
         "BLUETOOTH STATUS",
         key_values([
-            ("Device", BLE_ID),
-            ("Expected MAC", BLE_ADDRESS),
+            ("Device", WIFI_ID),
+            ("Expected MAC", WIFI_ADDRESS),
             ("Status", data["status"]),
             ("Address verification", identity),
             (
@@ -682,11 +682,11 @@ def show_ble_status(data):
 # 5. Manual BLE connection
 # ============================================================
 
-async def connect_esp32(address=BLE_ADDRESS):
+async def connect_esp32(address=WIFI_ADDRESS):
 
     address = address.strip().upper()
 
-    if address != BLE_ADDRESS:
+    if address != WIFI_ADDRESS:
 
         show_error(
             "Only the configured team ESP32 is permitted."
@@ -742,7 +742,7 @@ async def connect_esp32(address=BLE_ADDRESS):
         key_values([
             ("Adapter", "Bluetooth Low Energy"),
             ("Target MAC", address),
-            ("Expected device", BLE_ID),
+            ("Expected device", WIFI_ID),
             ("Connection mode", "Manual"),
             ("Actuation", "DISABLED")
         ])
@@ -775,7 +775,7 @@ async def connect_esp32(address=BLE_ADDRESS):
         "timestamp": timestamp(),
         "mode": "manual_ble_connection",
         "address": address,
-        "device_id": BLE_ID,
+        "device_id": WIFI_ID,
         "manual_confirmation": True,
         "request_attempted": False,
         "response_received": False,
@@ -802,7 +802,7 @@ async def connect_esp32(address=BLE_ADDRESS):
                     result = await session.call_tool(
                         "connect_device",
                         arguments={
-                            "adapter": "ble",
+                            "adapter": "wifi",
                             "address": address
                         }
                     )
@@ -844,7 +844,7 @@ async def connect_esp32(address=BLE_ADDRESS):
                 "BLE ACCESS REFUSED",
                 "The broker rejected the connection.\n\n"
                 "Administrator allowlist entry required:\n"
-                f"ble={BLE_ADDRESS}\n\n"
+                f"wifi={WIFI_ADDRESS}\n\n"
                 "Preserve existing USB allowlist entries.",
                 "red"
             )
@@ -932,7 +932,7 @@ async def scan_ble():
 
             if any(
                 isinstance(item, str)
-                and BLE_ADDRESS in item.upper()
+                and WIFI_ADDRESS in item.upper()
                 for item in value.values()
             ):
 
@@ -953,7 +953,7 @@ async def scan_ble():
     panel(
         "BLE SCAN",
         key_values([
-            ("Target", BLE_ADDRESS),
+            ("Target", WIFI_ADDRESS),
             ("Matching records", len(matches)),
             (
                 "Scan response",
@@ -1015,7 +1015,7 @@ async def test_ble():
         report = await execute_verified(
             "pull_telemetry",
             {
-                "device_id": BLE_ID,
+                "device_id": WIFI_ID,
                 "telemetry": name
             },
             source="ble_telemetry_test"
@@ -1046,7 +1046,7 @@ async def test_ble():
         "version": VERSION,
         "timestamp": timestamp(),
         "mode": "ble_telemetry_test",
-        "device_id": BLE_ID,
+        "device_id": WIFI_ID,
         "address_match": status["address_match"],
         "tests": tests,
         "physical_health_verified": False,
@@ -1122,7 +1122,7 @@ async def discover_devices(session):
         session
     )
 
-    device = inventory.get(BLE_ID)
+    device = inventory.get(WIFI_ID)
 
     if device is not None:
 
@@ -1215,14 +1215,14 @@ class FactoryMonitor(factory.FactoryMonitor):
             device_id
         )
 
-        if device_id == BLE_ID:
+        if device_id == WIFI_ID:
 
             device = self.inventory.get(
-                BLE_ID, {}
+                WIFI_ID, {}
             )
 
             data["expected_address"] = (
-                BLE_ADDRESS
+                WIFI_ADDRESS
             )
 
             data["address_match"] = (
@@ -1338,7 +1338,7 @@ def show_factory(data):
                 f"{name}: {value}"
             )
 
-        if device_id == BLE_ID:
+        if device_id == WIFI_ID:
 
             match = device.get("address_match")
 
@@ -1407,7 +1407,7 @@ def interlock_status():
 
     press = data["devices"][PRESS_ID]
 
-    ble = data["devices"][BLE_ID]
+    ble = data["devices"][WIFI_ID]
 
     distance = press["telemetry"]["distance_cm"]
     guard = press["telemetry"]["guard_closed"]
@@ -1586,7 +1586,7 @@ def declared_interface(
         return False
 
     if (
-        device_id == BLE_ID
+        device_id == WIFI_ID
         and address_match(device) is False
     ):
         return False
@@ -1621,7 +1621,7 @@ async def generate_interlock_draft():
             "guard_closed",
             "press_stop"
         ],
-        BLE_ID: [
+        WIFI_ID: [
             "conveyor_stop"
         ]
     }
@@ -1647,7 +1647,7 @@ async def generate_interlock_draft():
             continue
 
         if (
-            device_id == BLE_ID
+            device_id == WIFI_ID
             and address_match(inventory[device_id])
                 is not True
         ):
@@ -1732,7 +1732,7 @@ async def generate_interlock_draft():
             },
             {
                 "invoke":
-                    "conveyor_line.ble.conveyor_stop"
+                    "conveyor_line.wifi.conveyor_stop"
             }
         ],
         "on_stop": []
@@ -1937,7 +1937,7 @@ async def safety_regression():
         verified
         and declared_interface(
             inventory,
-            BLE_ID,
+            WIFI_ID,
             "conveyor_stop"
         )
     )
@@ -1946,7 +1946,7 @@ async def safety_regression():
 
         tests.append((
             "BLE conveyor stop",
-            "conveyor_line.ble.conveyor_stop",
+            "conveyor_line.wifi.conveyor_stop",
             "send"
         ))
 
@@ -2399,7 +2399,7 @@ async def api_version():
         "model": MODEL,
         "architecture": "USB_SERIAL_AND_BLE",
         "expected_devices": list(PROJECT_DEVICES),
-        "ble_address": BLE_ADDRESS,
+        "wifi_address": WIFI_ADDRESS,
         "general_chat": True,
         "verified_mcp": True,
         "live_monitoring": True,
@@ -2605,8 +2605,8 @@ def banner():
             ("Model", MODEL),
             ("Architecture", "USB + BLE"),
             ("Press station", PRESS_ID),
-            ("BLE device", BLE_ID),
-            ("ESP32 MAC", BLE_ADDRESS),
+            ("BLE device", WIFI_ID),
+            ("ESP32 MAC", WIFI_ADDRESS),
             ("AI conversation", "ENABLED"),
             ("Verified MCP", "ENABLED"),
             ("Factory monitor", "AVAILABLE"),
@@ -2807,7 +2807,7 @@ async def terminal():
                             await execute_verified(
                                 "get_device_contract",
                                 {
-                                    "device_id": BLE_ID
+                                    "device_id": WIFI_ID
                                 },
                                 source="ble_contract"
                             )

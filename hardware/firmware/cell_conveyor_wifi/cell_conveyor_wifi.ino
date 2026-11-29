@@ -1,74 +1,68 @@
 /*
-  Safe Cell firmware: conveyor_line — Bluetooth LE, ESP32-S3 DevKitC-1 (ble adapter)
-  Conveyor Drive + Andon Tower + DHT11 Temperature/Humidity over Nordic UART BLE,
-  with MDP Lease fail-safe (5s default in rulebook) and local overheat backup.
+  Safe Cell firmware: conveyor_line — Wi-Fi (TCP 3333), ESP32-S3 DevKitC-1
+  Conveyor Drive + Andon Tower + DHT11 Temperature/Humidity over MDP's Wi-Fi
+  adapter, with MDP Lease fail-safe (5s default in rulebook) and local
+  overheat backup. Converted from the BLE firmware; the device id, commands,
+  telemetry and lease protocol are unchanged.
 
   ---------------- CHANGE THESE ----------------
   DEVICE_ID           Must match device_id in your rulebook (conveyor_line).
                       Letters, digits and _ only (no '.').
+  WIFI_SSID           Event Wi-Fi network from the MDP desk.
+  WIFI_PASSWORD       Event Wi-Fi password from the MDP desk.
   CONVEYOR_LED_PIN    GPIO 18 -> 220 ohm resistor -> external conveyor LED -> GND
   LED_PIN             38 on ESP32-S3 v1.1 (48 on v1.0) — onboard Andon RGB LED
   DHT_PIN             15 -> DHT11 DATA pin (with VCC 3.3V, GND)
   ----------------------------------------------
 
-  Build: esp32 by Espressif Systems 3.3.13 (NOT 4.0 — breaks BLE),
+  Build: esp32 by Espressif Systems 3.3.13 (NOT 4.0),
          board "ESP32S3 Dev Module", USB-C port labelled UART.
          Libraries: Adafruit NeoPixel, DHT sensor library, Adafruit Unified Sensor.
 
-  BLE Nordic UART commands:
+  Wi-Fi / TCP commands (one line ending in \n):
     get_device_id                      -> DEVICE_ID:conveyor_line
     conveyor_start                     -> GPIO 18 HIGH, Andon Green, ACK
     conveyor_stop                      -> GPIO 18 LOW,  Andon Red (safe state), ACK
     andon_green / andon_yellow / red   -> Andon RGB Green/Yellow/Red, ACK
-    set_indicator_color:r,g,b          -> custom RGB (Path B limit test), ACK
+    set_indicator_color:r,g,b          -> custom RGB (limit test), ACK
     set_indicator_off                  -> RGB off (safe state), ACK
-    temp_c / humidity_pct              -> JSON {"type":"telemetry","name":"...","value":<val>}
-                                          (or telemetry:<name>:<val> if TELEMETRY_JSON=0) + ACK
+    temp_c / humidity_pct              -> telemetry:<name>:<val> + ACK
     lease_start:<ms>:<max_run>:<safe>  -> arm lease fail-safe, ACK
     lease_renew:<safe>                 -> refresh lease timer, ACK
     lease_end:<safe>                   -> disarm lease cleanly, ACK
+  On lease timeout or max_run expiry, board executes <safe> and emits:
+    lease_expired:<safe>:no_renewal  or  lease_expired:<safe>:max_run
 */
 
 // ---------------- CHANGE THESE ----------------
 static const char *DEVICE_ID = "conveyor_line";
+static const char *WIFI_SSID = "REPLACE_WITH_EVENT_SSID";
+static const char *WIFI_PASSWORD = "REPLACE_WITH_EVENT_PASSWORD";
 #define CONVEYOR_LED_PIN 18
 #define LED_PIN 38  // 38 on ESP32-S3 v1.1, 48 on v1.0
 #define DHT_PIN 15
 #define DHT_TYPE DHT11
-#define TELEMETRY_JSON 0  // 0 = MDP docs format: plain text telemetry:<name>:<value> (only EVENTS are JSON). 1 = JSON telemetry: NOT documented as accepted by MDP, readings timed out on the station
+#define TELEMETRY_JSON 0  // 0 = MDP docs format: plain text telemetry:<name>:<value>
 // ----------------------------------------------
 
 #include <Adafruit_NeoPixel.h>
 #include <Arduino.h>
-#include <BLE2902.h>
-#include <BLEDevice.h>
-#include <BLEServer.h>
-#include <BLEUtils.h>
 #include <DHT.h>
+#include <WiFi.h>
 
-// MDP's Bluetooth service (Nordic UART). Do not change these UUIDs.
-#define SERVICE_UUID           "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
-#define CHARACTERISTIC_UUID_RX "6e400002-b5a3-f393-e0a9-e50e24dcca9e"  // MDP -> board
-#define CHARACTERISTIC_UUID_TX "6e400003-b5a3-f393-e0a9-e50e24dcca9e"  // board -> MDP
+#define MDP_PORT 3333
+
+WiFiServer server(MDP_PORT);
+WiFiClient mdp;
+String line;
 
 const unsigned long TELEMETRY_EVERY_MS = 2500;
 const unsigned long DHT_MIN_SAMPLE_MS = 2200;
 const unsigned long DHT_CACHE_MAX_AGE_MS = 8000;
 const float OVERHEAT_SHUTOFF_C = 50.0f;
 
-const int CMD_QUEUE_SIZE = 8;
-const int CMD_MAX_LEN = 96;
-
-BLECharacteristic *pTxCharacteristic = nullptr;
-bool deviceConnected = false;
-
 Adafruit_NeoPixel pixels(1, LED_PIN, NEO_GRB + NEO_KHZ800);
 DHT dht(DHT_PIN, DHT_TYPE);
-
-portMUX_TYPE cmdMux = portMUX_INITIALIZER_UNLOCKED;
-char cmdQueue[CMD_QUEUE_SIZE][CMD_MAX_LEN];
-int cmdHead = 0;
-int cmdCount = 0;
 
 bool leaseActive = false;
 unsigned long leaseStartedAt = 0;
@@ -83,11 +77,11 @@ unsigned long lastDhtValidAt = 0;
 float cachedTempC = NAN;
 float cachedHum = NAN;
 
-void sendLine(const String &line) {
-  if (!deviceConnected || !pTxCharacteristic) return;
-  pTxCharacteristic->setValue(line.c_str());
-  pTxCharacteristic->notify();
-  delay(30);  // Prevent back-to-back BLE notify() calls from overwriting TX
+void sendLine(const String &out) {
+  if (mdp && mdp.connected()) {
+    mdp.print(out);
+    mdp.print("\n");
+  }
 }
 
 void setIndicator(uint8_t r, uint8_t g, uint8_t b) {
@@ -110,10 +104,10 @@ bool isAllowedSafeCommand(const String &cmd) {
 }
 
 bool executeSafeCommand(const String &cmd) {
-  if (cmd == "conveyor_stop") {
-    setConveyorRunning(false);
-    return true;
-  }
+  // Every declared safe command must actually stop the conveyor. An LED-only
+  // safe command would leave GPIO 18 energised after a lease expiry.
+  setConveyorRunning(false);
+  if (cmd == "conveyor_stop") return true;
   if (cmd == "andon_red") {
     setIndicator(120, 0, 0);
     return true;
@@ -135,9 +129,7 @@ bool handleLeaseStart(const String &args) {
   String safe = args.substring(secondColon + 1);
   safe.trim();
 
-  if (ms <= 0 || maxRunMs <= 0 || !isAllowedSafeCommand(safe)) {
-    return false;
-  }
+  if (ms <= 0 || maxRunMs <= 0 || !isAllowedSafeCommand(safe)) return false;
 
   unsigned long now = millis();
   leaseActive = true;
@@ -228,50 +220,11 @@ void sendTelemetry(bool sendTemp, bool sendHum) {
   }
 }
 
-class ServerCallbacks : public BLEServerCallbacks {
-  void onConnect(BLEServer *server) override {
-    deviceConnected = true;
-    Serial.println("BLE connected");
-  }
-  void onDisconnect(BLEServer *server) override {
-    // Keep any active lease armed so checkLease() fails safe after timeout.
-    deviceConnected = false;
-    Serial.println("BLE disconnected; advertising");
-    server->startAdvertising();
-  }
-};
+void handle(String rx) {
+  rx.trim();
+  if (!rx.length()) return;
+  Serial.printf("MDP RX: %s\n", rx.c_str());
 
-class RxCallbacks : public BLECharacteristicCallbacks {
-  void onWrite(BLECharacteristic *c) override {
-    String rx = c->getValue();
-    rx.trim();
-    if (!rx.length() || rx.length() >= CMD_MAX_LEN) return;
-
-    portENTER_CRITICAL(&cmdMux);
-    if (cmdCount < CMD_QUEUE_SIZE) {
-      int tail = (cmdHead + cmdCount) % CMD_QUEUE_SIZE;
-      rx.toCharArray(cmdQueue[tail], CMD_MAX_LEN);
-      cmdCount++;
-    }
-    portEXIT_CRITICAL(&cmdMux);
-  }
-};
-
-bool popCommand(String &out) {
-  bool hasCmd = false;
-  portENTER_CRITICAL(&cmdMux);
-  if (cmdCount > 0) {
-    out = cmdQueue[cmdHead];
-    cmdHead = (cmdHead + 1) % CMD_QUEUE_SIZE;
-    cmdCount--;
-    hasCmd = true;
-  }
-  portEXIT_CRITICAL(&cmdMux);
-  return hasCmd;
-}
-
-void handle(const String &rx) {
-  Serial.printf("BLE RX: %s\n", rx.c_str());
   if (rx == "get_device_id") {
     sendLine(String("DEVICE_ID:") + DEVICE_ID);
     return;
@@ -319,6 +272,24 @@ void handle(const String &rx) {
   sendLine("ACK: " + rx);
 }
 
+void connectWifi() {
+  WiFi.mode(WIFI_STA);
+  WiFi.setHostname(DEVICE_ID);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  Serial.printf("Joining %s", WIFI_SSID);
+  while (WiFi.status() != WL_CONNECTED) {
+    checkLease();  // Enforce fail-safe even while Wi-Fi is down
+    setIndicator(20, 10, 0);
+    delay(250);
+    checkLease();
+    setIndicator(120, 0, 0);
+    delay(250);
+    Serial.print(".");
+  }
+  Serial.printf("\nSafe Cell conveyor ready as %s at %s:%d\n", DEVICE_ID,
+                WiFi.localIP().toString().c_str(), MDP_PORT);
+}
+
 void setup() {
   Serial.begin(115200);
   delay(500);
@@ -330,34 +301,36 @@ void setup() {
 
   dht.begin();
 
-  BLEDevice::init(DEVICE_ID);
-  BLEDevice::setMTU(256);
-  BLEServer *server = BLEDevice::createServer();
-  server->setCallbacks(new ServerCallbacks());
-  BLEService *service = server->createService(SERVICE_UUID);
-
-  pTxCharacteristic = service->createCharacteristic(
-      CHARACTERISTIC_UUID_TX, BLECharacteristic::PROPERTY_NOTIFY);
-  pTxCharacteristic->addDescriptor(new BLE2902());
-
-  BLECharacteristic *rx = service->createCharacteristic(
-      CHARACTERISTIC_UUID_RX,
-      BLECharacteristic::PROPERTY_WRITE | BLECharacteristic::PROPERTY_WRITE_NR);
-  rx->setCallbacks(new RxCallbacks());
-
-  service->start();
-  BLEDevice::startAdvertising();
-
-  Serial.printf("Safe Cell BLE ready as %s\n", DEVICE_ID);
+  connectWifi();
+  server.begin();
 }
 
 void loop() {
-  String cmd;
-  while (popCommand(cmd)) {
-    handle(cmd);
+  checkLease();
+
+  if (WiFi.status() != WL_CONNECTED) {
+    connectWifi();
   }
 
-  checkLease();
+  // One MDP connection at a time; a new connection replaces the old one.
+  WiFiClient incoming = server.accept();
+  if (incoming) {
+    if (mdp) mdp.stop();
+    mdp = incoming;
+    line = "";
+    Serial.printf("MDP connected from %s\n",
+                  mdp.remoteIP().toString().c_str());
+  }
+
+  while (mdp && mdp.connected() && mdp.available()) {
+    char c = mdp.read();
+    if (c == '\n') {
+      handle(line);
+      line = "";
+    } else if (c != '\r' && line.length() < 200) {
+      line += c;
+    }
+  }
 
   unsigned long now = millis();
   if (now - lastTelemetryAt >= TELEMETRY_EVERY_MS) {
@@ -365,5 +338,5 @@ void loop() {
     sendTelemetry(true, true);
   }
 
-  delay(20);
+  delay(5);
 }

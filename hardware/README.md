@@ -1,6 +1,6 @@
 # Safe Cell Hardware Docker Guide
 
-This container pins `arduino-cli`, `arduino:avr`, **`esp32:esp32@3.3.13`** (required — `4.0` breaks BLE in MDP starter firmware), `Adafruit NeoPixel`, `ESP32Servo`, and local Python MDP test tools.
+This container pins `arduino-cli`, `arduino:avr`, **`esp32:esp32@3.3.13`**, `Adafruit NeoPixel`, `ESP32Servo`, and local Python MDP test tools. Both ESP32 sketches now use the Wi-Fi adapter (TCP 3333); there is no BLE device on this branch.
 
 ---
 
@@ -58,11 +58,11 @@ Re-enter later with `docker start -ai safe_cell_hw`.
 
 | Command | Description |
 | --- | --- |
-| `make build-all` | Compile `cell_uno`, `cell_ble`, and `cell_wifi` |
+| `make build-all` | Compile `cell_uno`, `cell_conveyor_wifi`, and `cell_wifi` |
 | `make rulebooks` | Generate & validate rulebook CSVs in `../contracts/` |
 | `make boards` | List connected USB serial boards (Ubuntu container) |
 | `make flash-uno UNO_PORT=/dev/ttyACM0` | Compile & flash Arduino UNO over USB |
-| `make flash-ble ESP32_PORT=/dev/ttyUSB0` | Compile & flash BLE ESP32-S3 (plug into `UART` USB-C port) |
+| `make flash-conveyor ESP32_PORT=/dev/ttyUSB0` | Compile & flash conveyor Wi-Fi ESP32-S3 (plug into `UART` USB-C port) |
 | `make flash-wifi ESP32_PORT=/dev/ttyUSB0` | Compile & flash Wi-Fi ESP32-S3 (set `WIFI_SSID` / `WIFI_PASSWORD` first) |
 | `make monitor-uno` / `make monitor-esp32` | Open `picocom` (`38400` / `115200` baud; exit with `Ctrl+A` then `Ctrl+X`) |
 | `make test-uno UNO_PORT=/dev/ttyACM0` | Run Python mock MDP serial smoke test |

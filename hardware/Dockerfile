@@ -23,7 +23,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh \
     | BINDIR=/usr/local/bin sh
 
-# Pin esp32:esp32@3.3.13 — DO NOT upgrade to 4.0.x because it breaks BLEDevice/BLEServer in MDP starter firmware.
+# Pin esp32:esp32@3.3.13 — 4.0.x changes APIs used by the MDP-based sketches.
 RUN arduino-cli config init \
     && arduino-cli config add board_manager.additional_urls \
        https://espressif.github.io/arduino-esp32/package_esp32_index.json \

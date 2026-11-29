@@ -34,7 +34,7 @@
     ['Press 90° (needs approval)', 'press_cell.usb_serial.press_set:90'],
     ['Press stop (safe state)', 'press_cell.usb_serial.press_stop'],
     ['Alarm 1500 ms (too long)', 'press_cell.usb_serial.alarm_beep:1500'],
-    ['Conveyor stop', 'conveyor_line.ble.conveyor_stop'],
+    ['Conveyor stop', 'conveyor_line.wifi.conveyor_stop'],
   ];
 
   function summary(tool, result) {

@@ -6,20 +6,20 @@ ESP32_PORT ?= /dev/ttyUSB0
 WIFI_HOST  ?= 192.168.1.50
 WIFI_PORT  ?= 3333
 
-.PHONY: help boards build-uno build-ble build-wifi build-all \
-        flash-uno flash-ble flash-wifi monitor-uno monitor-esp32 \
+.PHONY: help boards build-uno build-conveyor build-wifi build-all \
+        flash-uno flash-conveyor flash-wifi monitor-uno monitor-esp32 \
         test-uno test-wifi rulebooks
 
 help:
 	@echo "Safe Cell Hardware Targets:"
 	@echo "  make boards         - List connected serial boards"
-	@echo "  make build-all      - Compile UNO, BLE, and Wi-Fi sketches"
+	@echo "  make build-all      - Compile UNO and both Wi-Fi ESP32 sketches"
 	@echo "  make build-uno      - Compile firmware/cell_uno ($(UNO_FQBN))"
-	@echo "  make build-ble      - Compile firmware/cell_ble ($(ESP32_FQBN))"
+	@echo "  make build-conveyor - Compile firmware/cell_conveyor_wifi ($(ESP32_FQBN))"
 	@echo "  make build-wifi     - Compile firmware/cell_wifi ($(ESP32_FQBN))"
 	@echo "  make flash-uno      - Build & upload UNO on $(UNO_PORT)"
-	@echo "  make flash-ble      - Build & upload BLE ESP32-S3 on $(ESP32_PORT)"
-	@echo "  make flash-wifi     - Build & upload Wi-Fi ESP32-S3 on $(ESP32_PORT)"
+	@echo "  make flash-conveyor - Build & upload conveyor ESP32-S3 on $(ESP32_PORT)"
+	@echo "  make flash-wifi     - Build & upload actuator ESP32-S3 on $(ESP32_PORT)"
 	@echo "  make monitor-uno    - Open picocom on $(UNO_PORT) at 38400 baud"
 	@echo "  make monitor-esp32  - Open picocom on $(ESP32_PORT) at 115200 baud"
 	@echo "  make test-uno       - Run Python mock MDP serial smoke test"
@@ -32,19 +32,19 @@ boards:
 build-uno:
 	arduino-cli compile --fqbn $(UNO_FQBN) firmware/cell_uno
 
-build-ble:
-	arduino-cli compile --fqbn $(ESP32_FQBN) firmware/cell_ble
+build-conveyor:
+	arduino-cli compile --fqbn $(ESP32_FQBN) firmware/cell_conveyor_wifi
 
 build-wifi:
 	arduino-cli compile --fqbn $(ESP32_FQBN) firmware/cell_wifi
 
-build-all: build-uno build-ble build-wifi
+build-all: build-uno build-conveyor build-wifi
 
 flash-uno: build-uno
 	arduino-cli upload -p $(UNO_PORT) --fqbn $(UNO_FQBN) firmware/cell_uno
 
-flash-ble: build-ble
-	arduino-cli upload -p $(ESP32_PORT) --fqbn $(ESP32_FQBN) firmware/cell_ble
+flash-conveyor: build-conveyor
+	arduino-cli upload -p $(ESP32_PORT) --fqbn $(ESP32_FQBN) firmware/cell_conveyor_wifi
 
 flash-wifi: build-wifi
 	arduino-cli upload -p $(ESP32_PORT) --fqbn $(ESP32_FQBN) firmware/cell_wifi

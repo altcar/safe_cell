@@ -145,6 +145,6 @@ Symptom: boards print plenty of output, but the station times out on `pull_telem
 | `distance_cm` was already timing out under the plain-text firmware before the JSON change. A sensor or wiring cause is likely but unconfirmed. | Open |
 | The serial mock tool (`mock_mdp_serial.py`) accepts both formats, so it cannot show what the real MDP accepts. | High |
 
-Change made (uncommitted): `TELEMETRY_JSON` set to `0` in `hardware/firmware/cell_uno/cell_uno.ino` and `cell_ble/cell_ble.ino`. Events stay JSON. All three sketches compile (`make build-all`).
+Change made (uncommitted): `TELEMETRY_JSON` set to `0` in `hardware/firmware/cell_uno/cell_uno.ino` and `cell_conveyor_wifi/cell_conveyor_wifi.ino`. Events stay JSON. All three sketches compile (`make build-all`).
 
 To apply: flash both boards (`make flash-uno UNO_PORT=/dev/ttyACM0`, `make flash-ble ESP32_PORT=...` on a Linux host), reconnect them on the station (a stuck "already pending" clears on reconnect), then watch the console Live tab. Quick board check: open the UNO serial monitor at 38400, type `distance_cm`; expect `telemetry:distance_cm:<number>` then `ACK: distance_cm` within a second.

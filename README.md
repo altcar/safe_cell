@@ -18,7 +18,7 @@ All four requirements are needed for the project to be ranked.
 
 | Requirement | Factory Floor implementation |
 | --- | --- |
-| Three adapters | USB (`press_cell`), BLE (`conveyor_line`), and Wi-Fi. |
+| Adapters | USB (`press_cell`) and Wi-Fi (`conveyor_line`, `cell_wifi`). The conveyor was converted from BLE to Wi-Fi on branch `feat/conveyor-wifi`; this leaves two adapter types, so a third adapter is still needed for core requirement 1. |
 | Safe limits | Enforce scenario limits per device (`press_cell`: press servo `0–120°`, alarm `≤1000 ms` / `2 s` rate; `conveyor_line`: `5 s` lease, `2 s` start rate, indicator RGB `≤50%`; see `contracts/README.md`). |
 | Human approval | A direct AI request to start the press requires a supervisor's passkey. The safety rule is the only automatic start route. The zone interlock applies to both routes. |
 | Safety interlock | The press and conveyor can run only while `distance_cm > 50`. At 50 cm or below, MDP stops both. |
@@ -37,7 +37,7 @@ All four requirements are needed for the project to be ranked.
 | Red LED | `7` | Running indicator (`run_led_on` / `run_led_off`) |
 | LCD 1602 (optional) | `4, 5, 8, 10, 13, A0` + contrast potentiometer on `VO` (`RW → GND`) | Live status and stop reason |
 
-### ESP32-S3 (`ble`) → `conveyor_line` (Conveyor + Andon Tower)
+### ESP32-S3 (`wifi`, TCP 3333) → `conveyor_line` (Conveyor + Andon Tower)
 
 | Component | Pin(s) | Role |
 | --- | --- | --- |

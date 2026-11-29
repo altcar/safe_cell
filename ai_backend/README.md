@@ -15,8 +15,8 @@ The central design principle is simple: **the language model may interpret reque
 
 - **Local AI assistant:** Qwen3.5 35B through Ollama, natural-language intent routing, general conversation, and bounded conversational history in the CLI.
 - **Verified MCP gateway:** validates permitted tools, arguments, project device identifiers, telemetry identities, sensor values, and dry-run responses.
-- **Device management:** Arduino UNO via USB Serial and ESP32-S3 via Bluetooth Low Energy (BLE), with device discovery and contract inspection.
-- **Human-controlled BLE connection:** a configured target address, explicit operator confirmation, broker access-policy enforcement, and post-connection inventory verification.
+- **Device management:** Arduino UNO via USB Serial and ESP32-S3 via Wi-Fi (TCP 3333), with device discovery and contract inspection.
+- **Human-controlled Wi-Fi connection:** a configured target address, explicit operator confirmation, broker access-policy enforcement, and post-connection inventory verification.
 - **Continuous monitoring:** asynchronous device discovery and telemetry polling, cached factory snapshots, missing-data handling, event history, and per-run CSV evidence.
 - **Deterministic safety assessment:** proximity-zone classification, guard-state interpretation, and conservative treatment of incomplete observations.
 - **Policy and approval simulation:** tests permitted, refused, and approval-dependent requests without dispatching physical actuator commands.
@@ -35,14 +35,14 @@ flowchart TD
     API --> ROUTER
     ROUTER --> LLM[Local Ollama / Qwen]
     ROUTER --> GW[Validated MCP gateway]
-    CLI --> BLE[Manual BLE connection]
+    CLI --> WIFI[Manual Wi-Fi connection]
     API --> MON[Factory monitor]
     CLI --> MON
     MON --> MDP[NearHuman MDP broker]
     GW --> MDP
-    BLE --> MDP
+    WIFI --> MDP
     MDP --> USB[Arduino UNO / USB Serial]
-    MDP --> ESP[ESP32-S3 / BLE]
+    MDP --> ESP[ESP32-S3 / Wi-Fi]
     MON --> SAFE[Deterministic safety assessment]
     SAFE --> EVID[JSON / CSV / rule drafts]
     GW --> EVID
@@ -57,13 +57,13 @@ General conversation does not imply access to live hardware data. Device queries
 | Device ID | Hardware | Adapter | Telemetry |
 | --- | --- | --- | --- |
 | `press_cell` | Arduino UNO R3 press station | `usb_serial` | `distance_cm`, `guard_closed` |
-| `conveyor_line` | ESP32-S3 conveyor station | `ble` | `temp_c`, `humidity_pct` (expected) |
+| `conveyor_line` | ESP32-S3 conveyor station | `wifi` | `temp_c`, `humidity_pct` (expected) |
 
 The Arduino's reported actuator interfaces include `press_set`, `press_retract`, `press_stop`, `run_led_on`, `run_led_off`, `alarm_beep`, and `lcd_status`.
 
 The expected ESP32 temperature, humidity, and `conveyor_stop` interfaces must be checked against the deployed firmware and broker contract. They have not yet been verified on connected hardware.
 
-The configured BLE address is defined by `BLE_ADDRESS` in `ai_backend/v34.py`. Update it only for the authorised team device and arrange matching broker-side allowlist configuration. Wi-Fi devices are outside the scope of this release.
+The configured Wi-Fi address is defined by `WIFI_ADDRESS` in `ai_backend/v34.py` and `ai_backend/v35.py` (default `192.168.1.50:3333`). Update it only for the authorised team device and arrange matching broker-side allowlist configuration (`wifi=<IP>:3333`).
 
 ## 4. Project Structure
 
@@ -195,24 +195,24 @@ Prefer deterministic slash commands for direct device queries. Free-form request
 
 | Command | Description |
 | --- | --- |
-| `/ble scan` | Scan devices through the broker and highlight the configured target |
-| `Connect ESP32` | Request manual connection to the configured BLE address |
+| `/wifi scan` | Scan devices through the broker and highlight the configured target |
+| `Connect ESP32` | Request manual connection to the configured Wi-Fi address |
 | `Connect Bluetooth` | Alternative connection command |
 | `/connect ble` | Alternative connection command |
-| `/ble status` | Query broker inventory and BLE identity information |
-| `/ble contract` | Inspect the ESP32 contract |
-| `/ble test` | Test declared temperature and humidity telemetry |
+| `/wifi status` | Query broker inventory and Wi-Fi identity information |
+| `/wifi contract` | Inspect the ESP32 contract |
+| `/wifi test` | Test declared temperature and humidity telemetry |
 
-Before requesting a BLE connection:
+Before requesting a Wi-Fi connection:
 
 1. Stop automatic polling with `/factory stop`.
 2. Ensure the hardware is in a safe stopped state and the connection is authorised.
 3. Enter `Connect ESP32` and confirm with `yes`.
-4. Check `/ble status`, `/ble contract`, and `/ble test`.
+4. Check `/wifi status`, `/wifi contract`, and `/wifi test`.
 
 The MDP administrator must allow the device in the existing `HCP_CONNECT_ALLOW` configuration, using the entry format `ble=YOUR_ESP32_MAC`. Preserve existing authorised entries. Local user confirmation cannot override broker policy.
 
-A broker-listed device is not necessarily physically healthy. When the broker does not expose its address, the MAC identity remains unverified. A reported mismatch blocks the BLE-specific test and prevents normal background polling of that mismatched device; this is not comprehensive hardware authentication.
+A broker-listed device is not necessarily physically healthy. When the broker does not expose its address, the Wi-Fi identity remains unverified. A reported mismatch blocks the Wi-Fi-specific test and prevents normal background polling of that mismatched device; this is not comprehensive hardware authentication.
 
 ### Factory monitoring
 
@@ -282,7 +282,7 @@ Use the `X-API-Key` request header for authenticated application endpoints.
 | --- | --- | --- |
 | GET | `/api/version` | Release and feature information |
 | POST | `/api/chat` | Natural-language interaction or device query |
-| GET | `/api/ble/status` | Current broker-reported BLE status |
+| GET | `/api/wifi/status` | Current broker-reported Wi-Fi status |
 | GET | `/api/interlock/status` | Cached interlock assessment |
 | POST | `/api/interlock/draft` | Generate a disabled review draft |
 | POST | `/api/interlock/test` | Run policy simulations |
@@ -308,7 +308,7 @@ curl -s http://127.0.0.1:8000/api/interlock/status \
   -H "X-API-Key: $SAFECELL_API_KEY"
 ```
 
-BLE connection remains a manually confirmed CLI operation. The `/api/chat` endpoint explicitly rejects BLE connection commands.
+Wi-Fi connection remains a manually confirmed CLI operation. The `/api/chat` endpoint explicitly rejects Wi-Fi connection commands.
 
 ## 10. Evidence and Auditability
 
@@ -364,7 +364,7 @@ Actual broker decisions may differ with current policy, locks, or other runtime 
 
 | Symptom | Recommended check |
 | --- | --- |
-| BLE `address_not_allowed` | Ask the station administrator to allow the configured MAC address. Do not bypass the allowlist. |
+| Wi-Fi `address_not_allowed` | Ask the station administrator to allow the configured `<IP>:3333` address. Do not bypass the allowlist. |
 | Arduino listed but telemetry times out | Stop local monitoring, test `/distance` and `/guard`, and ask the hardware team to check firmware, power, serial connections, and broker adapter state. |
 | `device_status: unknown` | Inspect actual telemetry and broker diagnostics; inventory status alone does not establish hardware health. |
 | Slow natural-language responses | Use direct slash commands to avoid unnecessary intent classification; distinguish model latency from hardware telemetry timeout. |
@@ -378,7 +378,7 @@ A comparison with V3.2 reproduced the Arduino distance timeout, making a V3.4.2-
 ## 13. Limitations and Next Steps
 
 - Restore and verify Arduino telemetry, including the cause of current timeouts.
-- Obtain administrator approval for ESP32 BLE access, then verify its actual contract, identity, and telemetry.
+- Obtain administrator approval for ESP32 Wi-Fi access, then verify its actual contract, identity, and telemetry.
 - Complete the V3.4.2 regression suite and test the software dashboard end to end.
 - Validate sensor source freshness, timeout handling, and communication reliability.
 - Review the draft rule schema and interlock semantics with the broker administrator. The current draft has no verified stale-data enforcement or stop acknowledgement mechanism.

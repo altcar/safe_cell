@@ -88,18 +88,13 @@ def list_devices() -> dict:
 
 
 @mcp.tool()
-def scan_hardware(include_unnamed_ble: bool = False) -> dict:
-    """Scan all adapters. Output is trimmed: USB ports and named BLE devices only
-    unless include_unnamed_ble is true (the raw scan returns ~100 anonymous BLE entries)."""
-    raw = _call("scan")
-    devices = raw.get("devices", [])
-    keep = []
-    for d in devices:
-        if d["adapter"] != "ble":
-            keep.append(d)
-        elif include_unnamed_ble or not str(d["info"]).rstrip().endswith("None"):
-            keep.append(d)
-    return {"total_found": raw.get("count"), "shown": len(keep), "devices": keep}
+def scan_hardware(include_unnamed_ble: bool = True) -> dict:
+    """Scan all adapters. Returns the station's raw scan (USB + Wi-Fi devices).
+
+    include_unnamed_ble is kept for compatibility with older callers; there is
+    no BLE device on this branch, so nothing is filtered out.
+    """
+    return _call("scan")
 
 
 @mcp.tool()

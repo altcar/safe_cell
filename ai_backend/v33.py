@@ -65,7 +65,7 @@ PROJECT_DEVICES = {
     },
     "conveyor_line": {
         "name": "Conveyor and Andon Tower",
-        "adapter": "ble",
+        "adapter": "wifi",
         "telemetry": [
             "temp_c",
             "humidity_pct"

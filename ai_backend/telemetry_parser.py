@@ -31,12 +31,12 @@ TELEMETRY_CONFIG = {
     },
     "temp_c": {
         "device_id": "conveyor_line",
-        "adapter": "ble",
+        "adapter": "wifi",
         "unit": "°C"
     },
     "humidity_pct": {
         "device_id": "conveyor_line",
-        "adapter": "ble",
+        "adapter": "wifi",
         "unit": "%"
     }
 }

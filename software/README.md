@@ -3,7 +3,7 @@
 The software side connects an AI assistant to the organizer-provided **MDP** on the station Pi. We cannot change the MDP. It enforces the rulebook and the safety interlock, and the AI helps author the rulebook. The hardware that feeds it lives in [`../hardware`](../hardware/README.md), and its device contracts are in [`../contracts`](../contracts/README.md).
 
 ```
-AI (Qwen via Ollama, or Claude) ──► backend ──MCP/HTTPS──► MDP station ──► cell_uno / cell_ble / cell_wifi
+AI (Qwen via Ollama, or Claude) ──► backend ──MCP/HTTPS──► MDP station ──► cell_uno / cell_conveyor_wifi / cell_wifi
                                        │
 Claude Code / any MCP client ──► mcp_server ──┘      rulebooks ──► desk signs ──► live
 ```
