@@ -60,3 +60,49 @@ jobs:
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8099/health && break; sleep 1; done
           curl -sf http://127.0.0.1:8099/health
           docker stop sc && docker rm sc
+
+  publish:
+    runs-on: ubuntu-latest
+    needs: [software, serverless]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feat/'))
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build and push software image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./software/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/safe-cell:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/safe-cell:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=Safe Cell software stack
+            org.opencontainers.image.licenses=MIT
+      - name: Build and push serverless image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./serverless
+          file: ./serverless/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/safe-cell-serverless:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/safe-cell-serverless:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=Safe Cell serverless worker (mock MDP + MCP + passkey + audit)
+            org.opencontainers.image.licenses=MIT

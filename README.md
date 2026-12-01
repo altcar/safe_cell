@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/joyce0101/safe_cell/actions/workflows/ci.yml/badge.svg)](https://github.com/joyce0101/safe_cell/actions/workflows/ci.yml)
 [![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)](./software/docker-compose.yml)
+[![GHCR](https://img.shields.io/badge/ghcr.io-published-2496ED?logo=github)](https://github.com/joyce0101/safe_cell/pkgs/container/safe-cell)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](./software/backend/requirements.txt)
 [![License](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 
