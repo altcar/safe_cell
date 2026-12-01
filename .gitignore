@@ -12,3 +12,11 @@ logs/
 
 # Interactive intro site (local demo, not part of the submission)
 intro-site/
+
+# Runtime artifacts
+audit.jsonl
+serverless/audit.jsonl
+__pycache__/
+*.pyc
+.pytest_cache/
+

@@ -1,0 +1,27 @@
+services:
+  mdp:
+    build: .
+    container_name: safe_cell_mdp
+    command: ["uvicorn", "mdp_server:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports: ["8090:8000"]
+    environment:
+      - AUDIT_PATH=/data/audit.jsonl
+    volumes: ["mdp_data:/data"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+  mcp:
+    build: .
+    container_name: safe_cell_mcp
+    command: ["uvicorn", "mcp_server:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports: ["8091:8000"]
+    depends_on: [mdp]
+  worker:
+    build: .
+    container_name: safe_cell_worker
+    ports: ["8092:8000"]
+    depends_on: [mdp, mcp]
+volumes:
+  mdp_data:
