@@ -3,11 +3,10 @@
 [![CI](https://github.com/altcar/safe_cell/actions/workflows/ci.yml/badge.svg)](https://github.com/altcar/safe_cell/actions/workflows/ci.yml)
 [![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)](./software/docker-compose.yml)
 [![GHCR](https://img.shields.io/badge/ghcr.io-published-2496ED?logo=github)](https://github.com/altcar/safe_cell/pkgs/container/safe-cell)
-
-![Safe Cell architecture](docs/architecture.svg)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](./software/backend/requirements.txt)
 [![License](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 
+![Safe Cell architecture](docs/architecture.svg)
 We're building a small production cell where people and machines share the floor. An AI assistant controls the machines through MDP, which enforces the safety interlock even if the AI makes a mistake or is asked to skip it.
 
 > “The AI was told to restart the press to hit the shift target. A worker was still inside the zone. MDP said no.”
