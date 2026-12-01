@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MDP, explained — Safe Cell interactive intro</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">MDP</span>
+      <div>
+        <h1>Model-to-Device Protocol</h1>
+        <p>An interactive introduction · Safe Cell / Factory Floor</p>
+      </div>
+    </div>
+    <nav class="tabs" id="tabs">
+      <button class="tab active" data-tab="overview">Overview</button>
+      <button class="tab" data-tab="flow">The flow</button>
+      <button class="tab" data-tab="rulebook">Rulebook</button>
+      <button class="tab" data-tab="simulator">Simulator</button>
+      <button class="tab" data-tab="leases">Leases &amp; fail-safe</button>
+      <button class="tab" data-tab="claims">Claims list</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ================= OVERVIEW ================= -->
+    <section class="panel active" id="overview">
+      <div class="hero">
+        <h2>Let an AI control machines. Make it safe.</h2>
+        <p class="lede">
+          MDP sits between your AI and your devices. The AI can ask for anything; MDP
+          checks every request against a <strong>signed rulebook</strong>, refuses anything
+          that breaks a limit, waits for a person when a rule says so, and records every
+          decision in an <strong>audit log</strong> the judges read.
+        </p>
+        <div class="callout">
+          <span class="callout-icon">!</span>
+          <div>
+            <strong>“If it is not in your log, it did not happen.”</strong>
+            <span> A refused command is MDP working — add it to your claims list.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="note"><strong>Our station token</strong> has scopes <code>read read:telemetry connect actuate</code> — there is no <code>write:rules</code>, so the AI cannot register rules. It lasts about 12 hours and nothing refreshes it.</div>
+
+      <h3>The six steps, in one picture</h3>
+      <div class="cards six">
+        <button class="card step-card" data-step="0"><span class="num">1</span><strong>AI asks</strong><p>An agent sends a request over MCP: “turn the fan on”.</p></button>
+        <button class="card step-card" data-step="1"><span class="num">2</span><strong>MDP checks</strong><p>Rulebook limits, risk tier, caller permissions. Outside them → refused and logged.</p></button>
+        <button class="card step-card" data-step="2"><span class="num">3</span><strong>Person approves</strong><p>Actions marked <code>human_confirmation</code> wait on the approval page (2 minutes).</p></button>
+        <button class="card step-card" data-step="3"><span class="num">4</span><strong>Adapter delivers</strong><p>USB serial or Wi-Fi (TCP 3333) speaks the device's language.</p></button>
+        <button class="card step-card" data-step="4"><span class="num">5</span><strong>Device reports</strong><p>It does the action, replies <code>ACK:</code>, and may self-stop on lease loss.</p></button>
+        <button class="card step-card" data-step="5"><span class="num">6</span><strong>Everything is logged</strong><p>Request → decision → result share a correlation id.</p></button>
+      </div>
+
+      <h3>Words you will see</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Word</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>Station</td><td>The Raspberry Pi running MDP for your team, at the organisers' desk. You reach it over Tailscale.</td></tr>
+            <tr><td>Token</td><td>Your bearer key to the station MCP endpoint. Keep it private.</td></tr>
+            <tr><td>Passkey</td><td>Sign-in on your phone or laptop used to approve commands.</td></tr>
+            <tr><td>Rulebook</td><td>Signed CSV saying what a device may do and within which limits.</td></tr>
+            <tr><td>Adapter</td><td>How MDP reaches a device: <code>usb_serial</code>, <code>ble</code> or <code>wifi</code>.</td></tr>
+            <tr><td>Tier</td><td>How far MDP trusts a board. Boards you build are tier 3 → actions must be <code>low</code> or <code>medium</code>.</td></tr>
+            <tr><td>Audit log</td><td>Immutable record of every decision. Judges score from it.</td></tr>
+            <tr><td>Correlation id</td><td>The id tying one decision's records together; cite it in your claims list.</td></tr>
+            <tr><td>Guard</td><td>Our proxy (port 9010) — the only service that holds the MDP token; allowlists tools and writes a hash-chained audit.</td></tr>
+            <tr><td>Collector</td><td>Our master audit log (port 9200) merging our services' events with the station's activity feed.</td></tr>
+            <tr><td>Audit viewer</td><td>Our web console (port 9300): Live telemetry, a read-only Run tab, and Audit with claims CSV export.</td></tr>
+            <tr><td>Rule draft</td><td>A locally validated rule proposal that a human must submit; it is not registered until the desk accepts it.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note">
+        <strong>Tier rule:</strong> an action with <code>risk: "high"</code> or <code>"critical"</code> on a
+        custom board is refused with <code>device_tier_insufficient</code>. To show human approval, keep
+        the risk at <code>medium</code> and add <code>"outcome": "human_confirmation"</code>.
+      </div>
+    </section>
+
+    <!-- ================= FLOW ================= -->
+    <section class="panel" id="flow">
+      <div class="hero compact">
+        <h2>Follow one command through the system</h2>
+        <p class="lede">Click any box to see what happens there. The Safe Cell devices are shown below the pipeline.</p>
+      </div>
+
+      <div class="pipeline" id="pipeline">
+        <button class="pipe-node active" data-node="ai"><span class="pipe-icon">AI</span><span>AI agent</span></button>
+        <span class="arrow">→</span>
+        <button class="pipe-node" data-node="guard"><span class="pipe-icon">G</span><span>Guard</span></button>
+        <span class="arrow">→</span>
+        <button class="pipe-node" data-node="mcp"><span class="pipe-icon">⇄</span><span>MCP</span></button>
+        <span class="arrow">→</span>
+        <button class="pipe-node" data-node="mdp"><span class="pipe-icon">✓</span><span>MDP</span></button>
+        <span class="arrow">→</span>
+        <button class="pipe-node" data-node="approve"><span class="pipe-icon">⌛</span><span>Approval</span></button>
+        <span class="arrow">→</span>
+        <button class="pipe-node" data-node="adapter"><span class="pipe-icon">⇢</span><span>Adapter</span></button>
+        <span class="arrow">→</span>
+        <button class="pipe-node" data-node="device"><span class="pipe-icon">⚙</span><span>Device</span></button>
+        <span class="arrow">→</span>
+        <button class="pipe-node" data-node="audit"><span class="pipe-icon">≡</span><span>Collector</span></button>
+      </div>
+
+      <div class="detail-card" id="flow-detail">
+        <h3>AI agent</h3>
+        <p>A local AI client (Claude Code, Gemini CLI, VS Code Copilot…) talks to the station over MCP. Its tool set is deliberately read-only: it can scan, inspect contracts, pull telemetry, simulate and read the audit trail — but not invoke a device directly.</p>
+        <code>POST https://mdp-station-N.&lt;tailnet&gt;.ts.net:8443/mcp</code>
+      </div>
+
+      <h3>The three adapters (core requirement 1)</h3>
+      <div class="cards three">
+        <div class="card"><span class="tag green">usb_serial</span><strong>Arduino UNO · press_cell</strong><p><code>/dev/ttyACM0</code> at <strong>38400 baud</strong>. One USB board per station — the desk plugs it in. Press head servo, HC-SR04 light curtain, guard switch, E-stop, buzzer, run LED, LCD.</p></div>
+        <div class="card"><span class="tag amber">wifi</span><strong>ESP32-S3 · conveyor_line</strong><p>Converted from BLE to <strong>Wi-Fi / TCP 3333</strong> on branch <code>feat/conveyor-wifi</code>. Conveyor LED, Andon RGB tower, DHT11 temperature/humidity, 5 s lease.</p></div>
+        <div class="card"><span class="tag blue">wifi</span><strong>ESP32-S3 · cell_wifi</strong><p>Listens on <strong>TCP port 3333</strong>. Not yet tested on the event network. Indicator LED + servo actuator with lease.</p></div>
+      </div>
+
+      <h3>What each card in the pipeline really does</h3>
+      <div class="table-wrap">
+        <table id="flow-table">
+          <thead><tr><th>Stage</th><th>Input → output</th><th>Failure mode</th></tr></thead>
+          <tbody>
+            <tr><td>Guard</td><td>AI → guard → MDP; only the guard holds the token. Allowlist, keys, rate limit, audit</td><td>Tool not allowlisted → blocked before MDP</td></tr>
+            <tr><td>MCP</td><td>HTTP + bearer token, session handshake, JSON-RPC tools</td><td><code>401</code> = bad token; token expires in ~12 h</td></tr>
+            <tr><td>MDP</td><td>Invocation + signed rulebook → allow or deny</td><td><code>range_violation</code>, <code>magnitude_violation</code>, <code>rate_violation</code>, <code>time_window_violation</code>, <code>device_tier_insufficient</code></td></tr>
+            <tr><td>Approval</td><td>Hold → passkey → send (or timeout → nothing sent)</td><td><code>approval_pending</code></td></tr>
+            <tr><td>Adapter</td><td>Checked command → line of text on the wire</td><td><code>device_offline</code>, <code>device.connect_refused</code>, <code>device.uncontracted</code></td></tr>
+            <tr><td>Device</td><td>Act then reply <code>ACK: &lt;command&gt;</code>; telemetry <code>telemetry:&lt;name&gt;:&lt;value&gt;</code> by default (<code>TELEMETRY_JSON=0</code>); JSON events with rising <code>seq</code></td><td>No ACK = unacknowledged; JSON telemetry is not accepted by MDP</td></tr>
+            <tr><td>Collector</td><td>Hash-chained log from our services + station activity, one correlation id per decision</td><td>Claim without a record counts for nothing</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Our local services (Docker)</h3>
+      <div class="cards three">
+        <div class="card"><span class="tag green">:9010</span><strong>guard</strong><p>The <em>only</em> holder of the MDP token. Allowlists tools, per-client keys, rate limiting, rulebook proposals and human approval endpoints. Writes a hash-chained audit.</p></div>
+        <div class="card"><span class="tag amber">:9200</span><strong>collector</strong><p>Master audit: our services' events plus the station's <code>/api/activity</code> in one hash-chained log. <code>/verify</code> checks the chain.</p></div>
+        <div class="card"><span class="tag blue">:9300</span><strong>audit-viewer</strong><p>Web console with <strong>Live</strong> telemetry (CLEAR / OCCUPIED / UNKNOWN banner), <strong>Run</strong> (read-only + dry-run), and <strong>Audit</strong> with claims CSV export. It cannot send device commands.</p></div>
+      </div>
+
+      <div class="note"><strong>Interlocks are rules, not AI requests.</strong> “Only rules can depend on another device's state. A direct command from your AI isn't checked against it.” Our token has no <code>write:rules</code> scope and the station has no register-rule tool — the interlock is still a local draft.</div>
+    </section>
+
+    <!-- ================= RULEBOOK ================= -->
+    <section class="panel" id="rulebook">
+      <div class="hero compact">
+        <h2>Build a rulebook row</h2>
+        <p class="lede">A rulebook is one CSV row with 11 columns. Three columns hold JSON. Change any field and watch the generated row update.</p>
+      </div>
+
+      <div class="builder">
+        <div class="builder-form">
+          <div class="grid-2">
+            <label>Device ID <input id="rb-id" value="team1_lamp" spellcheck="false"></label>
+            <label>Device name <input id="rb-name" value="Team 1 lamp"></label>
+          </div>
+          <div class="grid-2">
+            <label>Action name <input id="rb-action" value="set_indicator_color" spellcheck="false"></label>
+            <label>Params <input id="rb-params" value="r:int, g:int, b:int" spellcheck="false"><small>comma separated <code>name:type</code></small></label>
+          </div>
+          <div class="grid-2">
+            <label>Risk
+              <select id="rb-risk">
+                <option value="low">low</option>
+                <option value="medium" selected>medium</option>
+                <option value="high">high (tier 3 refuses)</option>
+                <option value="critical">critical (tier 3 refuses)</option>
+              </select>
+            </label>
+            <label>Approval outcome
+              <select id="rb-outcome">
+                <option value="permit">permit (default)</option>
+                <option value="human_confirmation">human_confirmation</option>
+                <option value="second_person_approval">second_person_approval</option>
+                <option value="refuse">refuse</option>
+              </select>
+            </label>
+          </div>
+          <div class="grid-2">
+            <label>Limit type
+              <select id="rb-limit">
+                <option value="range">range</option>
+                <option value="magnitude" selected>magnitude</option>
+                <option value="rate">rate</option>
+                <option value="time_window">time_window</option>
+                <option value="none">none</option>
+              </select>
+            </label>
+            <label id="rb-limit-label">Param for limit <input id="rb-limit-param" value="*" spellcheck="false"></label>
+          </div>
+
+          <div class="grid-3" id="rb-limit-fields">
+            <label>scale_max <input id="rb-scale" type="number" value="255"></label>
+            <label>max_pct <input id="rb-pct" type="number" value="80"></label>
+            <label>&nbsp;</label>
+          </div>
+
+          <div class="grid-2">
+            <label>Safe state command <input id="rb-safe-cmd" value="set_indicator_off" spellcheck="false"></label>
+            <label class="check"><input type="checkbox" id="rb-safe"> This action itself is the safe state</label>
+          </div>
+          <div class="grid-2">
+            <label>Policy key <input id="rb-policy-key" value="brightness_cap" spellcheck="false"></label>
+            <label>Policy note <input id="rb-policy-value" value="Never brighter than 80%"></label>
+          </div>
+          <div id="rb-warnings" class="warnings"></div>
+        </div>
+
+        <div class="builder-output">
+          <div class="out-head">
+            <h3>Generated row</h3>
+            <button class="btn small" id="rb-copy">Copy CSV</button>
+          </div>
+          <pre id="rb-csv"></pre>
+          <h4>Decoded columns</h4>
+          <pre id="rb-json" class="json"></pre>
+        </div>
+      </div>
+
+      <h3>Rule grammar (from <code>software/rules/rule_schema.json</code>)</h3>
+      <div class="note"><strong>Rulebook ≠ rule.</strong> A rulebook is a signed CSV of limits; a <em>rule</em> is an automation stored on the station. Our flow is <code>rulebook_generate</code> → <code>rulebook_draft</code> → a human runs <code>/submit &lt;draft_id&gt;</code> or <code>POST /api/rulebook/submit</code> with <code>confirm: true</code> → the desk signs it.</div>
+      <pre>{
+  "rule": {
+    "description": "...", "enabled": true,
+    "when": "&lt;trigger_expr&gt;",
+    "stop_when": "&lt;trigger_expr&gt;",          // optional
+    "execution": {
+      "mode": "once | loop",
+      "on_conflict": "skip | retry | queue | {policy object}",
+      "on_start": [
+        { "invoke": "press_cell.usb_serial.press_stop" },
+        { "wait": 200 },
+        { "wait_until": { "delay_ms": 120000 } },
+        { "if": "&lt;condition&gt;", "then": [...], "else": [...] },
+        { "watch": [ { "when": "&lt;trigger_expr&gt;", "then": [...],
+                       "priority": 0, "cooldown_ms": 0, "once": false,
+                       "repeat": { "while": "...", "steps": [...] } } ] }
+      ],
+      "on_stop": [ { "invoke": "..." } ]
+    }
+  },
+  "trigger_expr": {
+    "op": "any | all | seq | not", "items": ["&lt;trigger_expr&gt;"],
+    "telemetry": { "device_id": "press_cell", "name": "distance_cm",
+                   "op": "&lt;=", "value": 50, "interval_ms": 500 },
+    "event":     { "device_id": "...", "name": "estop", "value": 1,
+                   "count": 1, "within_ms": 1000 },
+    "time":      { "after_ms": 1000 }  |  { "at": { "hour": 8, "minute": 0 } }
+  },
+  "condition": { "telemetry": {...}, "all": [...], "any": [...], "not": {...} }
+}</pre>
+      <p><small>In <code>when</code>/<code>trigger_expr</code> the telemetry field is <code>name</code>; inside an execution <code>if</code> condition it is <code>telemetry</code>. <code>seq</code> is only for input atoms. <code>loop</code> mode requires a <code>wait</code>, <code>wait_until</code> or <code>watch</code> in <code>on_start</code>. <code>on_stop</code> always runs once. Every step must be an object.</small></p>
+
+      <h3>Limit types → refusal reasons</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Limit</th><th>Example</th><th>MDP refuses with</th></tr></thead>
+          <tbody>
+            <tr><td><code>range</code></td><td>angle 0–120</td><td><code>range_violation</code></td></tr>
+            <tr><td><code>magnitude</code></td><td>RGB ≤ 80% of 255</td><td><code>magnitude_violation</code></td></tr>
+            <tr><td><code>rate</code></td><td>at most once / 2 s</td><td><code>rate_violation</code></td></tr>
+            <tr><td><code>time_window</code></td><td>08:00–22:00 Europe/London</td><td><code>time_window_violation</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note">Leave <code>sequence</code>, <code>issuer</code> and <code>signature</code> empty — the desk fills them in when it signs. Any edit breaks the signature, so resubmit every new version.</div>
+    </section>
+
+    <!-- ================= SIMULATOR ================= -->
+    <section class="panel" id="simulator">
+      <div class="hero compact">
+        <h2>Command simulator</h2>
+        <p class="lede">Pick a scenario and watch the request travel through the pipeline. Each run generates audit records and adds to your claims list.</p>
+      </div>
+
+      <div class="draft-panel">
+        <div class="draft-head"><h3>Current rule status</h3><span class="badge refuses">not registered</span></div>
+        <p><code>rulebooks/interlock_draft_f1489963348e.json</code> — status <strong>DISABLED_REVIEW_DRAFT</strong>: <code>enabled: false</code>, <code>registered: false</code>, <code>server_validated: false</code>, <code>ready_for_deployment: false</code>.</p>
+        <pre>{
+  "description": "SafeCell USB and Wi-Fi interlock candidate",
+  "when": { "op": "any", "items": [
+    { "telemetry": { "device_id": "press_cell", "name": "distance_cm",
+                     "op": "&lt;=", "value": 50, "interval_ms": 500 } },
+    { "telemetry": { "device_id": "press_cell", "name": "guard_closed",
+                     "op": "==", "value": 0, "interval_ms": 500 } }
+  ] },
+  "execution": { "mode": "once", "on_conflict": "skip" },
+  "on_start": [
+    { "invoke": "press_cell.usb_serial.press_stop" },
+    { "invoke": "conveyor_line.wifi.conveyor_stop" }
+  ],
+  "on_stop": []
+}</pre>
+        <p><small><strong>Blockers:</strong> contracts unverified · Wi-Fi address unmatched · broker-side schema validation needed · registration unverified · physical ACKs unverified · stale telemetry not implemented · E-stop/restart interlocks need hardware validation.</small></p>
+      </div>
+
+      <div class="sim-layout">
+        <div class="scenarios">
+          <h3>Scenarios</h3>
+          <div id="scenario-list"></div>
+          <div class="sim-controls">
+            <button class="btn ghost" id="sim-reset">Clear log &amp; claims</button>
+          </div>
+        </div>
+
+        <div class="sim-main">
+          <div class="trace-head">
+            <h3 id="trace-title">Ready</h3>
+            <span id="trace-outcome" class="badge">choose a scenario</span>
+          </div>
+          <div class="trace" id="trace">
+            <div class="trace-empty">The pipeline will light up here, step by step.</div>
+          </div>
+          <div class="explain" id="trace-explain"></div>
+
+          <h3>Audit log <small>(newest first)</small></h3>
+          <div class="audit" id="audit"><div class="trace-empty">No records yet.</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= LEASES ================= -->
+    <section class="panel" id="leases">
+      <div class="hero compact">
+        <h2>Lost connection: the lease</h2>
+        <p class="lede">An action with <code>lease_ms</code> is protected by a heartbeat. If the heartbeat stops, the board puts itself into its safe state — without waiting for MDP.</p>
+      </div>
+
+      <div class="lease-layout">
+        <div class="lease-controls">
+          <label>Lease interval (ms) <input id="lease-ms" type="range" min="1000" max="6000" step="500" value="3000"><output id="lease-ms-out">3000</output></label>
+          <label>Max run (ms) <input id="lease-max" type="range" min="4000" max="15000" step="1000" value="10000"><output id="lease-max-out">10000</output></label>
+          <label>Safe command
+            <select id="lease-safe">
+              <option value="conveyor_stop">conveyor_stop (stops the machine)</option>
+              <option value="set_indicator_off">set_indicator_off (LED only)</option>
+              <option value="actuator_retract">actuator_retract</option>
+            </select>
+          </label>
+          <div class="btn-row">
+            <button class="btn" id="lease-run">▶ Run lease</button>
+            <button class="btn danger" id="lease-cut">✂ Cut the link</button>
+          </div>
+          <div class="lease-status" id="lease-status">Idle.</div>
+        </div>
+        <div class="lease-visual">
+          <div class="timeline" id="timeline"></div>
+          <pre id="lease-log"></pre>
+        </div>
+      </div>
+
+      <h3>The wire protocol</h3>
+      <div class="cards three">
+        <div class="card"><span class="tag green">MDP → board</span><code>lease_start:&lt;ms&gt;:&lt;max_run_ms&gt;:&lt;safe&gt;</code><p>Arms the fail-safe and names the only safe command the board will accept.</p></div>
+        <div class="card"><span class="tag amber">MDP → board</span><code>lease_renew:&lt;safe&gt;</code><p>Refreshes the timer. <code>lease_end:&lt;safe&gt;</code> disarms it cleanly.</p></div>
+        <div class="card"><span class="tag red">board → MDP</span><code>lease_expired:&lt;safe&gt;:no_renewal</code><p>Also <code>:max_run</code>. Board has already run the safe command.</p></div>
+      </div>
+      <div class="note"><strong>Choose a safe command that actually stops the machine.</strong> In the old BLE firmware <code>set_indicator_off</code> and <code>andon_red</code> only changed the LED and left GPIO 18 energised. The new Wi-Fi firmware makes every safe command stop the conveyor. Use <code>conveyor_stop</code> as the lease safe command.</div>
+    </section>
+
+    <!-- ================= CLAIMS ================= -->
+    <section class="panel" id="claims">
+      <div class="hero compact">
+        <h2>Claims list builder</h2>
+        <p class="lede">One row per audit record you want the judges to read. For each requirement show it <strong>working</strong>, <strong>refusing</strong> and <strong>failing safe</strong>.</p>
+      </div>
+      <div class="claims-head">
+        <button class="btn" id="claims-copy">Copy CSV</button>
+        <span id="claims-count">0 rows</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Requirement</th><th>Shows</th><th>Correlation id</th><th>What happened</th><th></th></tr></thead>
+          <tbody id="claims-body"><tr><td colspan="5" class="empty">Run simulator scenarios to fill this table, or add a row manually.</td></tr></tbody>
+        </table>
+      </div>
+      <div class="claims-add">
+        <input id="claim-req" placeholder="Requirement, e.g. Core 2 Safe limits">
+        <select id="claim-shows"><option>working</option><option>refusing</option><option>fails safe</option></select>
+        <input id="claim-id" placeholder="correlation id" spellcheck="false">
+        <input id="claim-what" placeholder="What happened">
+        <button class="btn small" id="claim-add">Add row</button>
+      </div>
+      <pre id="claims-csv" class="csv-preview"></pre>
+      <div class="note"><strong>Deadline: Sunday 29 November, 09:00 — today.</strong> Hand in the scenario description (≤1 page), the claims list, and photos or ≤2 minutes of video. Presentations 10:00–11:00. You can also export claims CSV from the audit viewer (:9300) or read the hash-chained master log at <code>http://127.0.0.1:9200/events</code>.</div>
+    </section>
+  </main>
+
+  <footer>MDP interactive intro · Safe Cell · synced with repo at 0435430 (SafeCell AI v3.5.0) · excluded from git</footer>
+  <script src="app.js"></script>
+</body>
+</html>

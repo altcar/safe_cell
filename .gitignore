@@ -12,8 +12,6 @@ software/mock_mdp/
 logs/
 hardware/.build*/
 
-# Interactive intro site (local demo, not part of the submission)
-intro-site/
 
 # Runtime artifacts
 audit.jsonl
