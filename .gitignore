@@ -1,6 +1,7 @@
 .DS_Store
 .env
 .env.*
+!.env.example
 software/secrets/
 *.token
 .venv/
@@ -9,6 +10,7 @@ __pycache__/
 
 software/mock_mdp/
 logs/
+hardware/.build*/
 
 # Interactive intro site (local demo, not part of the submission)
 intro-site/
@@ -19,4 +21,3 @@ serverless/audit.jsonl
 __pycache__/
 *.pyc
 .pytest_cache/
-

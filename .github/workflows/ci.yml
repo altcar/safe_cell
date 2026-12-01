@@ -3,27 +3,53 @@ on:
   push:
     branches: [main, 'feat/*']
   pull_request:
+
 jobs:
-  test:
-    runs-on: ubuntu-latest
+  software:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
-      - name: Install deps
+          python-version: "3.12"
+      - name: Install dependencies (pinned) and pyserial for the probe tests
         run: |
           python -m pip install --upgrade pip
+          pip install -r software/backend/requirements.lock pyserial
           pip install -r serverless/requirements.txt
-      - name: Lint
+      - name: Lint (serverless)
         run: ruff check serverless
-      - name: Unit tests
+      - name: Compile the Python
+        run: python -m compileall -q software/guard software/collector software/audit_viewer software/mdp_client software/backend software/mcp_server hardware/tools serverless
+      - name: Unit tests (software)
+        run: python -m unittest discover -s software/tests
+      - name: Unit tests (serverless)
         run: python -m pytest serverless/tests -v
-      - name: Demo
+      - name: Demo (serverless)
         run: python serverless/demo.py
-  docker:
+      - name: Create placeholder secrets and validate every compose profile
+        working-directory: software
+        run: |
+          python scripts/make_secrets.py
+          docker compose --profile claude --profile qwen --profile hardware config -q
+      - name: Build the service image
+        run: docker build -f software/Dockerfile -t safe-cell:ci .
+      - name: No secrets committed
+        run: |
+          if git ls-files | grep -E '(^|/)(\.env$|secrets/|[^/]*\.token$)' ; then echo "a secret file is tracked"; exit 1; fi
+
+  firmware:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile all board firmware in the hardware toolchain
+        run: |
+          docker build -t safe_cell_hw hardware
+          docker run --rm -v "$PWD":/workspace -w /workspace/hardware safe_cell_hw make build-all
+
+  serverless:
     runs-on: ubuntu-latest
-    needs: test
+    needs: software
     steps:
       - uses: actions/checkout@v4
       - name: Build image

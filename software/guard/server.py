@@ -19,6 +19,15 @@ Rulebook guard (the AI proposes, the guard evaluates, only a pass is submitted):
   RULEBOOK_PER_HOUR       max real submissions per hour (default 3)
   STATION_WEB             station web console (default https://mdp-station-1.tail1f333f.ts.net)
   GUARD_APPROVERS_FILE    JSON {"name": "token"} for the human approver endpoints
+
+Real commands (NOT an MCP tool, so the AI backends cannot see or call it):
+  POST /actuate           only for clients listed in GUARD_ACTUATE_CLIENTS (default "console"),
+                          only commands on actuation.ALLOWED, never an approval value.
+  GUARD_ACTUATION         "on" (default) or "off": the kill switch for POST /actuate
+  COLLECTOR_URL / COLLECTOR_TOKEN_FILE / SPOOL_PATH   mirror every audit record to the master audit (spooled
+                          locally if the collector is down; unset to disable)
+  GUARD_ACTUATE_PER_MIN   max real commands per minute per client (default 6)
+  GUARD_ACTUATE_BUDGETS   per-client overrides, e.g. signaler=40
 """
 
 from __future__ import annotations
@@ -45,6 +54,8 @@ sys.path.insert(0, str(HERE.parent))  # software/ (mdp_client)
 
 from audit import AuditLog, verify  # noqa: E402
 from rulebook_guard import RulebookGuard  # noqa: E402
+import actuation  # noqa: E402
+from shipper import Shipper, make_event, should_ship  # noqa: E402
 from mdp_client import MDPClient, MDPError  # noqa: E402
 from mdp_client.client import token_claims  # noqa: E402
 
@@ -54,6 +65,12 @@ AUDIT_PATH = os.getenv("AUDIT_PATH", "/audit/audit.jsonl")
 RATE_PER_MIN = int(os.getenv("GUARD_RATE_PER_MIN", "60"))
 PORT = int(os.getenv("GUARD_PORT", "9000"))
 APPROVERS_FILE = Path(os.getenv("GUARD_APPROVERS_FILE", "/run/secrets/guard_approvers"))
+ACTUATION_ON = os.getenv("GUARD_ACTUATION", "on").lower() == "on"
+ACTUATE_CLIENTS = {c.strip() for c in os.getenv("GUARD_ACTUATE_CLIENTS", "console").split(",") if c.strip()}
+ACTUATE_PER_MIN = int(os.getenv("GUARD_ACTUATE_PER_MIN", "6"))
+# per-client budgets, e.g. "signaler=40" (a buzzer every 2 s needs about 30 a minute)
+ACTUATE_BUDGETS = {k.strip(): int(v) for k, _, v in (p.partition("=") for p in os.getenv("GUARD_ACTUATE_BUDGETS", "").split(",") if "=" in p)}
+_act_hits: dict[str, deque] = defaultdict(deque)
 
 ID_RE = re.compile(r"^[A-Za-z0-9_]{1,64}$")
 INVOCATION_RE = re.compile(r"^[A-Za-z0-9_]{1,40}\.[a-z_]{1,16}\.[A-Za-z0-9_]{1,40}(:[A-Za-z0-9_,.\-]{0,40})?$")
@@ -61,7 +78,33 @@ ADDR_RE = re.compile(r"^[A-Za-z0-9_:./\-]{1,128}$")
 ADAPTERS = {"usb_serial", "ble", "wifi", "mqtt"}
 
 CLIENT: contextvars.ContextVar[str] = contextvars.ContextVar("guard_client", default="?")
-audit = AuditLog(AUDIT_PATH)
+
+
+class _ShippedAudit:
+    """The guard's own hash-chained log, plus a copy of every record sent to the collector."""
+
+    def __init__(self, inner: AuditLog, shipper: Shipper | None):
+        self._inner, self._shipper = inner, shipper
+
+    def write(self, client, tool, args, status, detail=""):
+        rec = self._inner.write(client, tool, args, status, detail)
+        if self._shipper is not None and should_ship(client, tool):
+            try:
+                self._shipper.submit(make_event("guard", tool, client, status, detail, args))
+            except Exception:       # shipping must never break a request
+                pass
+        return rec
+
+
+def _make_shipper() -> Shipper | None:
+    url, tfile = os.getenv("COLLECTOR_URL"), os.getenv("COLLECTOR_TOKEN_FILE")
+    if not url or not tfile or not Path(tfile).exists():
+        return None
+    return Shipper(url, Path(tfile).read_text().strip(), os.getenv("SPOOL_PATH", "/audit/spool.jsonl"))
+
+
+SHIPPER = _make_shipper()
+audit = _ShippedAudit(AuditLog(AUDIT_PATH), SHIPPER)
 _hits: dict[str, deque] = defaultdict(deque)
 _upstream: dict = {"client": None, "mtime": None}
 
@@ -132,7 +175,7 @@ def _reject(what: str, value: object) -> None:
 
 
 def _need_id(value: str, what: str) -> None:
-    if not ID_RE.match(value):
+    if not ID_RE.fullmatch(value):
         _reject(what, value)
 
 
@@ -197,7 +240,7 @@ async def pull_telemetry(device_id: str, telemetry: str) -> dict:
 @mcp.tool()
 async def get_audit_trail(correlation_id: str, limit: int = 200) -> dict:
     """Explain what happened to an invocation or rule firing."""
-    if not re.match(r"^[A-Za-z0-9_\-]{1,64}$", correlation_id):
+    if not re.fullmatch(r"^[A-Za-z0-9_\-]{1,64}$", correlation_id):
         _reject("correlation_id", correlation_id)
     return await _forward("get_audit_trail", {"correlation_id": correlation_id, "limit": max(1, min(limit, 500))})
 
@@ -206,7 +249,7 @@ async def get_audit_trail(correlation_id: str, limit: int = 200) -> dict:
 async def simulate_invocation(invocation: str) -> dict:
     """Dry run: ask the MDP what it would do with <device_id>.<adapter>.<interface>[:args].
     Nothing is sent, queued or locked."""
-    if not INVOCATION_RE.match(invocation):
+    if not INVOCATION_RE.fullmatch(invocation):
         _reject("invocation", invocation)
     return await _forward("simulate_invocation", {"invocation": invocation})
 
@@ -222,7 +265,7 @@ async def connect_device(adapter: str, address: str) -> dict:
     """Connect to a hardware device via adapter."""
     if adapter not in ADAPTERS:
         _reject("adapter", adapter)
-    if not ADDR_RE.match(address):
+    if not ADDR_RE.fullmatch(address):
         _reject("address", address)
     return await _forward("connect_device", {"adapter": adapter, "address": address})
 
@@ -290,9 +333,84 @@ def _status() -> dict:
         "mdp_token_hours_left": None if left is None else round(left, 1),
         "token_warning": left is not None and left < 1,
         "audit": verify(AUDIT_PATH),
+        "master_audit": None if SHIPPER is None else {"waiting_to_ship": SHIPPER.pending(), **SHIPPER.stats},
         "clients": sorted(CLIENTS),
         "rate_per_min": RATE_PER_MIN,
     }
+
+
+def _act_rate_ok(client: str) -> bool:
+    now, q = time.monotonic(), _act_hits[client]
+    while q and now - q[0] > 60:
+        q.popleft()
+    if len(q) >= ACTUATE_BUDGETS.get(client, ACTUATE_PER_MIN):
+        return False
+    q.append(now)
+    return True
+
+
+async def _read_body(receive, limit: int = 2048) -> bytes | None:
+    chunks, more, size = [], True, 0
+    while more:
+        msg = await receive()
+        chunk = msg.get("body", b"")
+        size += len(chunk)
+        if size > limit:
+            return None
+        chunks.append(chunk)
+        more = msg.get("more_body", False)
+    return b"".join(chunks)
+
+
+async def _actuate_routes(scope, receive, send, path, client):
+    """GET /actuate/allowed (any client) and POST /actuate (allowed clients only)."""
+    method = scope["method"]
+    if path == "/actuate/allowed" and method == "GET":
+        return await JSONResponse({"enabled": ACTUATION_ON, "allowed_here": client in ACTUATE_CLIENTS,
+                                   "allowed": actuation.catalog()})(scope, receive, send)
+    if path != "/actuate" or method != "POST":
+        return await JSONResponse({"error": "not found"}, status_code=404)(scope, receive, send)
+    if client not in ACTUATE_CLIENTS:
+        audit.write(client, "actuate", {}, "forbidden")
+        return await JSONResponse({"error": "this client may not send commands"}, status_code=403)(scope, receive, send)
+    if not ACTUATION_ON:
+        audit.write(client, "actuate", {}, "disabled")
+        return await JSONResponse({"error": "actuation is switched off (GUARD_ACTUATION=off)"}, status_code=503)(scope, receive, send)
+    raw = await _read_body(receive)
+    try:
+        body = json.loads(raw or b"null") if raw is not None else None
+    except json.JSONDecodeError:
+        body = None
+    if not isinstance(body, dict) or set(body) - {"invocation"}:   # no approval or any other field is accepted
+        audit.write(client, "actuate", {}, "rejected", "bad body")
+        return await JSONResponse({"error": "body must be {\"invocation\": \"...\"} and nothing else"}, status_code=422)(scope, receive, send)
+    inv = body.get("invocation")
+    ok, why = actuation.validate(inv, client)
+    if not ok:
+        audit.write(client, "actuate", {"invocation": str(inv)[:80]}, "rejected", why)
+        return await JSONResponse({"error": why}, status_code=422)(scope, receive, send)
+    if not _act_rate_ok(client):
+        audit.write(client, "actuate", {"invocation": inv}, "rate_limited")
+        return await JSONResponse({"error": "too many commands, wait a minute"}, status_code=429)(scope, receive, send)
+    async def _invoke(i):   # never passes an approval value
+        return await asyncio.to_thread(_mdp().call, "invoke_direct", {"invocation": i})
+
+    async def _trail(c):
+        return await asyncio.to_thread(_mdp().call, "get_audit_trail", {"correlation_id": c})
+
+    try:
+        # "sent" only means queued: learn the real outcome from the MDP's audit trail, and retry ONCE on
+        # the "Bluetooth link not ready" error (it happens before the board hears anything).
+        (result, outcome, reason), attempts = await actuation.execute(inv, _invoke, _trail, lambda: _act_rate_ok(client))
+    except MDPError as exc:
+        audit.write(client, "actuate", {"invocation": inv}, "upstream_error", str(exc))
+        return await JSONResponse({"error": f"MDP error: {exc}"}, status_code=502)(scope, receive, send)
+    result = result if isinstance(result, dict) else {"result": result}
+    cid = result.get("correlation_id")
+    audit.write(client, "actuate", {"invocation": inv, "correlation_id": cid, "attempts": len(attempts)}, outcome,
+                (reason or str(result.get("detail") or result.get("error") or ""))[:200])
+    return await JSONResponse({"invocation": inv, **result, "outcome": outcome, "reason": reason,
+                               "retried": len(attempts) > 1, "attempts": attempts})(scope, receive, send)
 
 
 async def _approver_routes(scope, receive, send, path, headers):
@@ -321,7 +439,7 @@ async def _approver_routes(scope, receive, send, path, headers):
             pid = str(json.loads(b"".join(chunks) or b"{}").get("id", ""))
         except json.JSONDecodeError:
             pid = ""
-        if not re.match(r"^[0-9a-f]{8}$", pid):
+        if not re.fullmatch(r"^[0-9a-f]{8}$", pid):
             return await JSONResponse({"error": "invalid id"}, status_code=422)(scope, receive, send)
         approving = path.endswith("approve")
         result = await asyncio.to_thread(RB.approve if approving else RB.reject, pid)
@@ -361,6 +479,8 @@ def build_app():
             )(scope, receive, send)
         if path == "/status":
             return await JSONResponse(_status())(scope, receive, send)
+        if path == "/actuate" or path.startswith("/actuate/"):
+            return await _actuate_routes(scope, receive, send, path, name)
         token = CLIENT.set(name)
         try:
             return await inner(scope, receive, send)

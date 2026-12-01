@@ -64,6 +64,23 @@ For full MDP commands, wiring notes, and signed-ready rulebooks, see [`contracts
 
 With the press running in the demo cell, put your hand in front of the distance sensor and show the press stopping as soon as the sensor reads 50 cm or less.
 
+## The software around the cell
+
+Our software sits between an AI assistant and the MDP and never replaces it: the MDP enforces, the AI proposes, a person decides. Everything runs in Docker with a key per container.
+
+| Piece | What it does |
+| --- | --- |
+| **Guard** | The only holder of the MDP token. Allowlisted tools, per-client keys, rate limits, an audit trail, and a fixed list of real commands. |
+| **Master audit** | One hash-chained log merging our events with the station's activity feed; feeds the claims list. |
+| **Console** (`http://127.0.0.1:9300`) | Live sensors and zone state; a status light, buzzer and run lamp driven by the four sensors (settings in `software/config/signals.json`); scenario profiles an AI can suggest and a person applies; a command runner with dry run and confirm; a rulebook builder that turns an AI answer into a checked rulebook CSV; a chat with the AI; the audit table. Dark and light themes. |
+| **AI backends** | Qwen (Ollama) and Claude, or Claude through your own subscription with copy and paste (no API key). They can only suggest. |
+
+The dashboard, the light and buzzer, and the saved scenarios and rulebooks keep working with the AI off, and the MDP keeps enforcing with all of it off.
+
+- Start it: **[`software/README.md`](software/README.md)**, section 0 (`python3 scripts/setup.py init`, then `make up-qwen`).
+- How it is built: [`docs/ARCHITECTURE_AS_BUILT.md`](docs/ARCHITECTURE_AS_BUILT.md). The console manual: [`docs/AUDIT_VIEWER.md`](docs/AUDIT_VIEWER.md). Security review: [`docs/SECURITY_REVIEW.md`](docs/SECURITY_REVIEW.md). Ideas and open items: [`docs/IDEAS.md`](docs/IDEAS.md).
+- Hand-in material (scenario, claims, video script, runbook): [`submission/`](submission/README.md). Status: the claims list has 13 rows, all confirmed by the station; the interlock rule is written but not registered, and there is no Wi-Fi board yet.
+
 ## Scenario walkthrough
 
 ### In one sentence

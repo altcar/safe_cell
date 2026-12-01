@@ -1,0 +1,26 @@
+{
+  "_help": "Edit this file, save, and the console picks it up within a few seconds (no restart). Mistakes are listed on the Live tab and the last good settings keep running. Keys starting with _ are ignored.",
+  "mode": "live",
+  "_mode": "live = send to the hardware | dry_run = show what would happen, send nothing | off = do nothing",
+
+  "levels": {
+    "_levels": "ok = every sensor is fine | warn = a sensor is in its warning band | danger = a sensor is in its danger band or the guard door is open | unknown = a sensor has no fresh reading",
+    "ok":      { "light": "green",  "press_led": "on",  "beep_every_s": 0, "beep_ms": 150, "change_beep_ms": 100 },
+    "warn":    { "light": "yellow", "press_led": "off", "beep_every_s": 0, "beep_ms": 150, "change_beep_ms": 250 },
+    "danger":  { "light": "red",    "press_led": "off", "beep_every_s": 2, "beep_ms": 300, "change_beep_ms": 500 },
+    "unknown": { "light": "red",    "press_led": "off", "beep_every_s": 0, "beep_ms": 150, "change_beep_ms": 0 }
+  },
+  "_light": "green, yellow or red (the andon tower on conveyor_line). Safety floor: danger must stay red; warn and unknown must be yellow or red.",
+  "_press_led": "on, off or none (the run lamp on press_cell, the UNO).",
+  "_beep": "beep_every_s: 0 = never repeat, otherwise 2 or more seconds. beep_ms: length of each repeating beep (1-500). change_beep_ms: one beep when the status changes into this level (0 = none, 1-500).",
+
+  "calm_s": 5,
+  "_calm_s": "Getting BETTER (danger to warn, warn to ok) only shows after the sensors stay better this many seconds. Getting WORSE always shows at once.",
+  "refresh_s": 60,
+  "_refresh_s": "Re-send the light and lamp this often, even if nothing changed (15-600), so a missed command is repaired.",
+  "retry_s": 10,
+  "_retry_s": "After a failed light or lamp command, wait this long before trying again (5-120).",
+
+  "press": { "enabled": true, "angle": 90 },
+  "_press": "While the status is ok, the Live tab offers a 'Request press to <angle> degrees' button. A person clicks it, the console dry-runs it, then the MDP asks for approval on the station with a passkey. It is never sent automatically. angle: 0-120."
+}

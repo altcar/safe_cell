@@ -11,7 +11,7 @@ RUN python -m venv /opt/venv && /opt/venv/bin/pip install -r requirements.lock
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 RUN useradd --uid 10001 --user-group --no-create-home --shell /usr/sbin/nologin app \
- && mkdir -p /audit /data && chown 10001:10001 /audit /data
+ && mkdir -p /audit /data /spool && chown 10001:10001 /audit /data /spool
 COPY --from=build /opt/venv /opt/venv
 WORKDIR /app
 COPY hardware/tools/gen_rulebook.py   hardware/tools/gen_rulebook.py
@@ -23,6 +23,7 @@ COPY software/audit_viewer            software/audit_viewer
 COPY software/backend/*.py            software/backend/
 COPY software/rules                   software/rules
 COPY software/docker-entrypoint.sh    /usr/local/bin/docker-entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh && chmod 0755 /usr/local/bin/docker-entrypoint.sh
 USER 10001:10001
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["python", "/app/software/guard/server.py"]

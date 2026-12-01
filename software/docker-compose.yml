@@ -31,15 +31,22 @@ services:
       GUARD_APPROVERS_FILE: /run/secrets/guard_approvers
       AUDIT_PATH: /audit/audit.jsonl
       GUARD_HOST: 0.0.0.0
-      GUARD_ALLOWED_HOSTS: "127.0.0.1:9010,localhost:9010"   # host-side access to the published port
+      GUARD_ACTUATION: ${GUARD_ACTUATION:-on}           # kill switch for real commands (on|off)
+      GUARD_ACTUATE_CLIENTS: console,signaler
+      GUARD_ACTUATE_PER_MIN: "6"
+      GUARD_ACTUATE_BUDGETS: signaler=40      # the automatic status light and buzzer
+      COLLECTOR_URL: http://collector:9200
+      COLLECTOR_TOKEN_FILE: /run/secrets/ingest_guard
+      SPOOL_PATH: /audit/spool.jsonl          # events wait here if the collector is down, then replay
+      GUARD_ALLOWED_HOSTS: "127.0.0.1:${GUARD_HOST_PORT:-9010},localhost:${GUARD_HOST_PORT:-9010}"   # host-side access to the published port
       RULEBOOK_BASELINE_DIR: /app/contracts
       RULEBOOK_TEAM: ${RULEBOOK_TEAM:-Team 102}
       RULEBOOK_SUBMIT_MODE: ${RULEBOOK_SUBMIT_MODE:-review}
       STATION_WEB: ${STATION_WEB:-https://mdp-station-1.tail1f333f.ts.net}
-    secrets: [mdp_token, guard_clients, guard_approvers]
+    secrets: [mdp_token, guard_clients, guard_approvers, ingest_guard]
     volumes: ["guard_audit:/audit"]
     networks: [ai_net, audit_net, egress]
-    ports: ["127.0.0.1:9010:9000"]        # host 9010 -> guard 9000 (human approver + MCP); token protected
+    ports: ["127.0.0.1:${GUARD_HOST_PORT:-9010}:9000"]        # guard 9000 (human approver + MCP); token protected
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:9000/healthz',timeout=3)"]
       interval: 15s
@@ -59,7 +66,7 @@ services:
     secrets: [collector_ingest, collector_viewer]
     volumes: ["master_audit:/data"]
     networks: [audit_net, egress]
-    ports: ["127.0.0.1:9200:9200"]        # read API; viewer token required
+    ports: ["127.0.0.1:${COLLECTOR_HOST_PORT:-9200}:9200"]        # read API; viewer token required
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:9200/healthz',timeout=3)"]
       interval: 15s
@@ -74,11 +81,23 @@ services:
       VIEWER_TOKEN_FILE: /run/secrets/viewer_token
       COLLECTOR_URL: http://collector:9200
       GUARD_URL: http://guard:9000/mcp
+      GUARD_HTTP_URL: http://guard:9000
+      STATION_WEB: ${STATION_WEB:-https://mdp-station-1.tail1f333f.ts.net}
       GUARD_TOKEN_FILE: /run/secrets/client_console
       POLL_SECONDS: ${CONSOLE_POLL_SECONDS:-8}
-    secrets: [viewer_token, client_console]
+      COLLECTOR_TOKEN_FILE: /run/secrets/ingest_console
+      SPOOL_PATH: /spool/spool.jsonl
+      PROFILE_PATH: /data/profile.json      # the active scenario profile survives restarts
+      SIGNALS_CONFIG: /config/signals.json  # YOUR editable settings for lights, buzzer and the press request
+      SIGNAL_TOKEN_FILE: /run/secrets/client_signaler
+      # chat goes through OUR AI backend container (the console has no internet). Qwen itself lives wherever that
+      # backend's OLLAMA_URL points: this host, the showcase machine, anywhere reachable from the backend.
+      CHAT_URL: ${CHAT_URL:-http://backend-qwen:8000/api/chat}
+      CHAT_KEY_FILE: ${CHAT_KEY_FILE:-/run/secrets/api_key_qwen}
+    secrets: [viewer_token, client_console, client_signaler, ingest_console, api_key_qwen, api_key_claude]
+    volumes: ["console_spool:/spool", "console_state:/data", "./config:/config:ro"]
     networks: [audit_net, ai_net, view_net]   # collector, guard, and host access (no outbound NAT)
-    ports: ["127.0.0.1:9300:9300"]        # open http://127.0.0.1:9300 ; password = secrets/viewer_token
+    ports: ["127.0.0.1:${CONSOLE_HOST_PORT:-9300}:9300"]        # open http://127.0.0.1:9300 ; user admin, password = secrets/viewer_token
     depends_on: { collector: { condition: service_healthy }, guard: { condition: service_healthy } }
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:9300/healthz',timeout=3)"]
@@ -98,7 +117,7 @@ services:
       ANTHROPIC_API_KEY_FILE: /run/secrets/anthropic_key
     secrets: [client_backend_claude, api_key_claude, anthropic_key]
     networks: [ai_net, audit_net, egress]
-    ports: ["127.0.0.1:8000:8000"]
+    ports: ["127.0.0.1:${CLAUDE_HOST_PORT:-8000}:8000"]
     depends_on: { guard: { condition: service_healthy } }
     healthcheck:
       test: ["CMD", "python", "-c", "import socket;socket.create_connection(('127.0.0.1',8000),3)"]
@@ -119,13 +138,33 @@ services:
     extra_hosts: ["host.docker.internal:host-gateway"]
     secrets: [client_backend_qwen, api_key_qwen]
     networks: [ai_net, audit_net, egress]
-    ports: ["127.0.0.1:8001:8000"]
+    ports: ["127.0.0.1:${QWEN_HOST_PORT:-8001}:8000"]
     depends_on: { guard: { condition: service_healthy } }
     healthcheck:
       test: ["CMD", "python", "-c", "import socket;socket.create_connection(('127.0.0.1',8000),3)"]
       interval: 15s
       timeout: 5s
       retries: 3
+
+  # ---- IoT zone: the hardware team's build toolchain (their Dockerfile), without privileges ------------------
+  # compile and test:  docker compose --profile hardware run --rm hardware make build-all
+  # It sees only hardware/ and contracts/: no secrets, no host network, no devices, not privileged.
+  # Flashing a board from Linux needs USB access: add docker-compose.hardware-flash.yml (see README).
+  hardware:
+    profiles: ["hardware"]
+    image: safe_cell_hw
+    build: { context: ../hardware }
+    working_dir: /workspace/hardware
+    command: ["make", "build-all"]
+    volumes:
+      - ../hardware:/workspace/hardware
+      - ../contracts:/workspace/contracts
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 3g
+    pids_limit: 400
+    restart: "no"
+    networks: [egress]          # the first build downloads board packages; nothing else is reachable from here
 
 networks:
   ai_net: { internal: true }      # backends <-> guard only; no internet
@@ -139,6 +178,9 @@ networks:
 volumes:
   guard_audit: {}
   master_audit: {}
+  console_spool: {}
+  console_state: {}
+  ollama_models: {}
 
 secrets:
   mdp_token:             { file: ./secrets/mdp_token }
@@ -153,3 +195,6 @@ secrets:
   anthropic_key:         { file: ./secrets/anthropic_key }
   viewer_token:          { file: ./secrets/viewer_token }
   client_console:        { file: ./secrets/client_console }
+  client_signaler:       { file: ./secrets/client_signaler }
+  ingest_guard:          { file: ./secrets/ingest_guard }
+  ingest_console:        { file: ./secrets/ingest_console }

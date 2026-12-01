@@ -1,0 +1,32 @@
+# Optional: run Ollama (the model server) in Docker instead of using one installed on the host.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.ollama.yml --profile qwen up -d
+#   docker compose -f docker-compose.yml -f docker-compose.ollama.yml exec ollama ollama pull qwen3.5:35b
+#
+# Best on a Linux box with an NVIDIA GPU (add docker-compose.gpu.yml). On a Mac, Docker cannot use the GPU, so
+# Ollama installed directly on the Mac (the default setup) is much faster: skip this file there.
+services:
+  ollama:
+    profiles: ["qwen"]
+    # pinned to the registry digest of ollama/ollama:latest on 2026-11-29 (linux/amd64 and linux/arm64)
+    image: ollama/ollama@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4
+    restart: unless-stopped
+    volumes: ["ollama_models:/root/.ollama"]        # models are large: they live in this named volume
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 500
+    networks: [llm_net]                              # reachable only by the Qwen backend; internet only to download models
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+  backend-qwen:
+    environment:
+      OLLAMA_URL: http://ollama:11434
+    networks: [ai_net, audit_net, egress, llm_net]
+    depends_on:
+      guard: { condition: service_healthy }
+      ollama: { condition: service_healthy }
+networks:
+  llm_net: {}

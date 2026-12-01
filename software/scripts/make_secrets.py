@@ -39,10 +39,15 @@ def main() -> int:
 
     # per-backend keys for the guard (what each backend presents) and for its own API
     claude, qwen, console = keep("client_backend_claude"), keep("client_backend_qwen"), keep("client_console")
+    signaler = keep("client_signaler")          # the automatic status light/buzzer: may only drive those (enforced in the guard)
+    claude_mcp = keep("client_claude_mcp")      # Claude Desktop / Claude Code connecting to the guard over MCP (used on the host)
     put("client_backend_claude", claude, a.rotate, made)
     put("client_backend_qwen", qwen, a.rotate, made)
     put("client_console", console, a.rotate, made)
-    put("guard_clients", json.dumps({"backend-claude": claude, "backend-qwen": qwen, "console": console}),
+    put("client_claude_mcp", claude_mcp, a.rotate, made)
+    put("client_signaler", signaler, a.rotate, made)
+    put("guard_clients", json.dumps({"backend-claude": claude, "backend-qwen": qwen, "console": console, "claude-mcp": claude_mcp,
+                                     "signaler": signaler}),
         a.rotate, made, derived=True)
     put("api_key_claude", tok(), a.rotate, made)
     put("api_key_qwen", tok(), a.rotate, made)
@@ -53,7 +58,7 @@ def main() -> int:
     put("guard_approvers", json.dumps({"human": approver}), a.rotate, made, derived=True)
 
     # collector: one ingest token per sender, one read-only viewer token
-    senders = {s: keep(f"ingest_{s}") for s in ("guard", "backend-claude", "backend-qwen")}
+    senders = {s: keep(f"ingest_{s}") for s in ("guard", "console", "backend-claude", "backend-qwen")}
     for s, t in senders.items():
         put(f"ingest_{s}", t, a.rotate, made)
     put("collector_ingest", json.dumps(senders), a.rotate, made, derived=True)

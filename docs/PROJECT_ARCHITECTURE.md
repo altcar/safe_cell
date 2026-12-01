@@ -1,6 +1,6 @@
 # Model-to-Device Protocol (MDP): Fault-Tolerant Factory Safety Relay
 
-> **Status: superseded (design reference only).** The team uses the organizer-provided MDP on the station Pi, which we cannot modify. We reach it through its MCP server and desk-signed rulebooks (see `README.md` and `contracts/README.md`). The self-built MQTT relay below is not being implemented. Its ideas still apply: cached-rulebook resilience, audit log, AI-outage handling.
+> **Status: superseded (design reference only).** What was actually built is described in [`ARCHITECTURE_AS_BUILT.md`](ARCHITECTURE_AS_BUILT.md). The team uses the organizer-provided MDP on the station Pi, which we cannot modify. We reach it through its MCP server and desk-signed rulebooks (see `README.md` and `contracts/README.md`). The self-built MQTT relay below is not being implemented. Its ideas still apply: cached-rulebook resilience, audit log, AI-outage handling.
 
 ## 1. Overview & Hackathon Goal
 
