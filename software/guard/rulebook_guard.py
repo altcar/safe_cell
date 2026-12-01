@@ -126,7 +126,7 @@ def evaluate(csv_text: str, allow: list[str], baseline: dict[str, dict]) -> dict
 
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp) / "candidate.csv"
-        p.write_text(csv_text, encoding="utf-8")
+        p.write_text(csv_text, encoding="utf-8", newline="")
         reject += gen_rulebook.validate_csv(p)
     if reject:
         return _result(reject, [], [])

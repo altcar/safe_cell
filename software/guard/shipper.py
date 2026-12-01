@@ -133,6 +133,8 @@ class Shipper:
     def close(self) -> None:
         self._stop = True
         self.wake.set()
+        if self._thread is not None and self._thread.is_alive():
+            self._thread.join(timeout=2.0)
 
     # ---- spool file -------------------------------------------------------
     def _read(self) -> list[str]:
